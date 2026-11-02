@@ -1,0 +1,739 @@
+[
+  {
+    "id": "proton-f133a2bb2f1a44de97371e08c70f9ad9",
+    "brand": "Proton",
+    "name": "OBD-II / EOBD",
+    "description": "Universal",
+    "aliases": [
+      "f133a2bb2f1a44de97371e08c70f9ad9",
+      "Subaru OBD-II",
+      "Suzuki OBD-II",
+      "Volvo OBD-II",
+      "Zotye OBD-II",
+      "ГАЗ OBD-II",
+      "УАЗ OBD-II",
+      "ВАЗ OBD-II",
+      "Smart OBD-II",
+      "Lifan OBD-II",
+      "Maserati OBD-II",
+      "Range Rover OBD-II",
+      "DFM (Dongfeng) OBD-II",
+      "Aston Martin OBD-II",
+      "Acura OBD-II",
+      "Honda OBD-II",
+      "Alfa Romeo OBD-II",
+      "BAW OBD-II",
+      "BMW OBD-II",
+      "Brilliance OBD-II",
+      "Buick OBD-II",
+      "Changan OBD-II",
+      "Chery OBD-II",
+      "Daytona OBD-II",
+      "FAW OBD-II",
+      "Ferrari OBD-II",
+      "Fiat OBD-II",
+      "Geely OBD-II",
+      "Haima OBD-II",
+      "Lamborghini OBD-II",
+      "Lancia OBD-II",
+      "Land Rover OBD-II",
+      "Mazda OBD-II",
+      "McLaren OBD-II",
+      "Mercedes-Benz OBD-II",
+      "Mini OBD-II",
+      "Mitsubishi OBD-II",
+      "Jaguar OBD-II"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 0,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": false,
+    "carCareReader": "standard-obd"
+  },
+  {
+    "id": "proton-a4290f7bb1b8415d92dbb322aea2df53",
+    "brand": "Proton",
+    "name": "EMS400 ECU",
+    "description": "",
+    "aliases": [
+      "a4290f7bb1b8415d92dbb322aea2df53"
+    ],
+    "init": "ATZ\r\nATE0\r\nATH1\r\nATS0\r\nATSP5\r\nATIB10\r\nATSH8101F1\r\nATWM8101F13E\r\nATSW32\r\nATSRF1\r\nATAT1\r\nATST32\r\nATFI\r\n81\r\n1081\r\n1800FF00\r\n1802FF00\r\n2210AD",
+    "protocol": 0,
+    "header": "8101F1",
+    "obd2": false,
+    "prefix": "01",
+    "check": "2210AD",
+    "testerPresent": "2210AD",
+    "custom": true,
+    "experimental": false,
+    "carCareReader": "unavailable"
+  },
+  {
+    "id": "proton-0db477896ae648f0a39b4a73c4488847",
+    "brand": "Proton",
+    "name": "EMS700 ECU",
+    "description": "",
+    "aliases": [
+      "0db477896ae648f0a39b4a73c4488847"
+    ],
+    "init": "ATZ\r\nATE0\r\nATH1\r\nATS0\r\nATSP5\r\nATIB10\r\nATSH8101F1\r\nATWM8101F13E\r\nATSW32\r\nATSRF1\r\nATAT1\r\nATST32\r\nATFI\r\n81\r\n1081\r\n1800FF00\r\n1802FF00\r\n2210AD",
+    "protocol": 0,
+    "header": "8101F1",
+    "obd2": false,
+    "prefix": "01",
+    "check": "2210AD",
+    "testerPresent": "2210AD",
+    "custom": true,
+    "experimental": false,
+    "carCareReader": "proton-ems700"
+  },
+  {
+    "id": "proton-2c73646c31e647c1add9ae08da3c4e5c",
+    "brand": "Proton",
+    "name": "EX2 / E2 / Xingyuan / eMas 5",
+    "description": "EV",
+    "aliases": [
+      "2c73646c31e647c1add9ae08da3c4e5c"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 0,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": false,
+    "carCareReader": "standard-obd"
+  },
+  {
+    "id": "proton-6178ec0d6b43433a97eb79689df613f3",
+    "brand": "Proton",
+    "name": "EX30 electric / Smart #1 (EV) / Smart #3 (EV) / Zeekr 001 / Zeekr X / Zeekr Mix / Geely EX5 / Galaxy E5 / Geely EX5 / Lynk & Co 02",
+    "description": "Electric Vehicle",
+    "aliases": [
+      "6178ec0d6b43433a97eb79689df613f3",
+      "dc323ddda4454285844e2d821c9c6b15"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP7\nATS0\nATM0\nATAT1\r\nATSHD01635\r\nATCP1D\r\nATCRA1EC6AE80\r\nATFCSH1DD01635\r\nATFCSD300000\r\nATFCSM1\r\n224801\r\n22491B",
+    "protocol": 0,
+    "header": "D01635",
+    "obd2": false,
+    "prefix": "01",
+    "check": "224801",
+    "testerPresent": "224801",
+    "custom": true,
+    "experimental": false,
+    "carCareReader": "unavailable"
+  },
+  {
+    "id": "proton-942bb299be564700bd10b77f11810a8d",
+    "brand": "Proton",
+    "name": "Geely Galaxy Starship 7 / EX5 EM-i / E5 EM-i / Galaxy EX5 EM-i / Starray EM-i / BelGee X80 PHEV / Proton eMas 7 PHEV",
+    "description": "Hybrid",
+    "aliases": [
+      "942bb299be564700bd10b77f11810a8d"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 0,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": false,
+    "carCareReader": "standard-obd"
+  },
+  {
+    "id": "proton-e2654ab1f81f433aac8a81b8ff431721",
+    "brand": "Proton",
+    "name": "SX11 / Coolray / Binyue / Atlas PRO / Binyue PRO / X50 1.5T (3 cylinders) +DCT",
+    "description": "1.5t 3 cylinders + 7DCT",
+    "aliases": [
+      "e2654ab1f81f433aac8a81b8ff431721"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 0,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": false,
+    "carCareReader": "standard-obd"
+  },
+  {
+    "id": "toyota-792b8430ed6a4a578703962bc499b0a6",
+    "brand": "Toyota",
+    "name": "OBD-II / EOBD",
+    "description": "",
+    "aliases": [
+      "792b8430ed6a4a578703962bc499b0a6",
+      "Toyota OBD-II"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 0,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": false,
+    "carCareReader": "standard-obd"
+  },
+  {
+    "id": "toyota-505ab8fbe8b142e4a5403cdbb81e33ec",
+    "brand": "Toyota",
+    "name": "29 bit EV data profile",
+    "description": "Not for use, only for development purposes",
+    "aliases": [
+      "505ab8fbe8b142e4a5403cdbb81e33ec"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 0,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": true,
+    "carCareReader": "unavailable"
+  },
+  {
+    "id": "toyota-45e6f0df779d4ce48d90aa6f213a71e9",
+    "brand": "Toyota",
+    "name": "BZ (2026-) / bZ4X (2026-) / CHR BEV (2026-) / Solterra (2026-) / Lexus RZ (2026-)",
+    "description": "EV 2026-",
+    "aliases": [
+      "45e6f0df779d4ce48d90aa6f213a71e9"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP6\nATS0\nATM0\nATAT1\r\nATSH7C0\r\n221021",
+    "protocol": 0,
+    "header": "7C0",
+    "obd2": false,
+    "prefix": "01",
+    "check": "221021",
+    "testerPresent": "221021",
+    "custom": true,
+    "experimental": false,
+    "carCareReader": "unavailable"
+  },
+  {
+    "id": "toyota-a7ab9de4d0f04760bd459ecba0bfd8aa",
+    "brand": "Toyota",
+    "name": "BZ3X",
+    "description": "",
+    "aliases": [
+      "a7ab9de4d0f04760bd459ecba0bfd8aa"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 0,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": false,
+    "carCareReader": "standard-obd"
+  },
+  {
+    "id": "toyota-93eb4b9135014144a4dbd5ce6206bcdd",
+    "brand": "Toyota",
+    "name": "bZ4X (-2025) / RAV4 Prime PHEV / Solterra (-2025) / Lexus RZ / NX450h+ PHEV",
+    "description": "EV",
+    "aliases": [
+      "93eb4b9135014144a4dbd5ce6206bcdd"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 0,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": false,
+    "carCareReader": "standard-obd"
+  },
+  {
+    "id": "toyota-38d0e4352a6e4b27837d42a24c22d7ad",
+    "brand": "Toyota",
+    "name": "Camry Hybrid XV50, RAV4 Hybrid 2016-2018, Auris TS Hybrid",
+    "description": "",
+    "aliases": [
+      "38d0e4352a6e4b27837d42a24c22d7ad",
+      "4954c1eb1ce94bf992667a117c75437a"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 0,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": false,
+    "carCareReader": "standard-obd"
+  },
+  {
+    "id": "toyota-df620f49eeb645ec90c3feff04f13baf",
+    "brand": "Toyota",
+    "name": "Citroen Jumpy II/Dispatch; Fiat Scudo; Peugeot Expert; Toyota Proace [2.0 Diesel ECU SID803A]",
+    "description": "2.0 Diesel ECU SID803A",
+    "aliases": [
+      "df620f49eeb645ec90c3feff04f13baf"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP6\nATS0\nATM0\nATAT1\r\nATSH6A8\r\nATFCSH6A8\r\nATFCSD300000\r\nATFCSM1\r\nATCRA688\r\n81\r\n1003\r\n2180",
+    "protocol": 0,
+    "header": "6A8",
+    "obd2": false,
+    "prefix": "01",
+    "check": "21C68001",
+    "testerPresent": "21C68001",
+    "custom": true,
+    "experimental": false,
+    "carCareReader": "unavailable"
+  },
+  {
+    "id": "toyota-50e77c7319c84e66b5bb4dd591c003ec",
+    "brand": "Toyota",
+    "name": "Citroen: Spacetourer/Dispatch/Jumpy; Peugeot: Expert/Traveller; Toyota: ProAce; Fiat: Scudo/Ulysse; Opel Zafira Life; Vauxhall: Vivaro [2.0 HDI ECU: DCM6.2]",
+    "description": "2.0 HDI ECU: DCM6.2",
+    "aliases": [
+      "50e77c7319c84e66b5bb4dd591c003ec"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 0,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": false,
+    "carCareReader": "standard-obd"
+  },
+  {
+    "id": "toyota-1b6d96510e65497797542d816c2b0780",
+    "brand": "Toyota",
+    "name": "Corolla E110, E120 1CD-FTV",
+    "description": "Diesel 1CD-FTV",
+    "aliases": [
+      "1b6d96510e65497797542d816c2b0780"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 0,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": false,
+    "carCareReader": "standard-obd"
+  },
+  {
+    "id": "toyota-e0d1f95c6d244a91af50faf6c30a89d1",
+    "brand": "Toyota",
+    "name": "Corolla Hybrid 2020-, RAV4 Hybrid 2019-, Camry Hybrid 2018-, Avalon Hybrid 2019-",
+    "description": "Toyota TNGA platform Hybrids with new generation starting 2018-2019-2020",
+    "aliases": [
+      "e0d1f95c6d244a91af50faf6c30a89d1"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 0,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": false,
+    "carCareReader": "standard-obd"
+  },
+  {
+    "id": "toyota-34f29565fccf4a88990d62f1d5aa8c86",
+    "brand": "Toyota",
+    "name": "Corolla Verso / Avensis gen.2 (2004-2007) Diesel",
+    "description": "2.22.2 Diesel DPF",
+    "aliases": [
+      "34f29565fccf4a88990d62f1d5aa8c86"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 0,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": false,
+    "carCareReader": "standard-obd"
+  },
+  {
+    "id": "toyota-0564765eefd840289237008bd7bd6a51",
+    "brand": "Toyota",
+    "name": "GR86/BRZ gen.2 (2021-)",
+    "description": "ZN8/ZD8",
+    "aliases": [
+      "0564765eefd840289237008bd7bd6a51"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 0,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": false,
+    "carCareReader": "standard-obd"
+  },
+  {
+    "id": "toyota-614bc19495164c309e93bd9d7d730498",
+    "brand": "Toyota",
+    "name": "GT-86 (2012-2021)",
+    "description": "ZN6/ZC6",
+    "aliases": [
+      "614bc19495164c309e93bd9d7d730498",
+      "Toyota GT-86"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 0,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": false,
+    "carCareReader": "standard-obd"
+  },
+  {
+    "id": "toyota-ddce935738574d93b1c5ecd3443d1e5f",
+    "brand": "Toyota",
+    "name": "Highlander Hybrid Gen.3",
+    "description": "",
+    "aliases": [
+      "ddce935738574d93b1c5ecd3443d1e5f",
+      "Toyota Highlander Hybrid Gen.3"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 0,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": false,
+    "carCareReader": "standard-obd"
+  },
+  {
+    "id": "toyota-ad685c0700ea4f348b9078befe8d5709",
+    "brand": "Toyota",
+    "name": "JOBD JDM CAN",
+    "description": "",
+    "aliases": [
+      "ad685c0700ea4f348b9078befe8d5709",
+      "Toyota JDM CAN"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATS0\nATM0\nATAT1\r\nATSP6\r\nATSH7E0\r\nATCRA7E8\r\nATST32\r\nATSW00",
+    "protocol": 0,
+    "header": "7E0",
+    "obd2": true,
+    "prefix": "21",
+    "check": "210C",
+    "testerPresent": "2101",
+    "custom": true,
+    "experimental": false,
+    "carCareReader": "unavailable"
+  },
+  {
+    "id": "toyota-cd56b7a6cb8f42d4b52b76c65cf8dddb",
+    "brand": "Toyota",
+    "name": "OBD-II / EOBD ~1999-2008 K-Line/KWP + extra sensors",
+    "description": "Old (-2006) Toyota/Lexus cars with ISO 9141-2 / ISO 14230-4",
+    "aliases": [
+      "cd56b7a6cb8f42d4b52b76c65cf8dddb"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 0,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": false,
+    "carCareReader": "standard-obd"
+  },
+  {
+    "id": "toyota-7bc899de79a34bf98596ea8e6c6f27b4",
+    "brand": "Toyota",
+    "name": "OBD-II / EOBD ~2006-2009 CAN + extra sensors",
+    "description": "Avensis T270, Corolla E140/E150, Camry XV40, Highlander XU40, RAV4 XA30, Verso R20, Yaris XP90, etc. ",
+    "aliases": [
+      "7bc899de79a34bf98596ea8e6c6f27b4"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 0,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": false,
+    "carCareReader": "standard-obd"
+  },
+  {
+    "id": "toyota-726eab54fe6f4247a5b0c88d7f9e8174",
+    "brand": "Toyota",
+    "name": "OBD-II / EOBD ~2010-2022 CAN + extra sensors",
+    "description": "Toyota/Lexus vehicles with Model year 2010+ and CAN support (RAV4, Corolla, Camry, Land Cruiser, etc.)",
+    "aliases": [
+      "726eab54fe6f4247a5b0c88d7f9e8174",
+      "Toyota 2010+ OBD-II with extra sensors"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 6,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": false,
+    "carCareReader": "standard-obd"
+  },
+  {
+    "id": "toyota-96260a504ebb4c6781eedee86dba6f09",
+    "brand": "Toyota",
+    "name": "OBD-II / EOBD ~2016 - n.d. CAN + extra sensors",
+    "description": "New ECU generation: Toyota: Avalon 2019-, Camry 2017-, RAV4 XA50, Highlander 2017-, Sienna 2017-, Tacoma 2016-, Land Cruiser 300, Prado 2020-, etc., Lexus: ES 2019+, GS 2016+, IS 2018+, LS 350 2018+, RC 2018+, RX 2016+, etc.",
+    "aliases": [
+      "96260a504ebb4c6781eedee86dba6f09",
+      "dff892d28e784f159372329e8d76caad",
+      "Toyota 2015+ with 3.5L engine"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 0,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": false,
+    "carCareReader": "standard-obd"
+  },
+  {
+    "id": "toyota-ab4fe7bbe084457d9d7b5361a8b46559",
+    "brand": "Toyota",
+    "name": "Prius Gen. 2 (2004-2009)",
+    "description": "",
+    "aliases": [
+      "ab4fe7bbe084457d9d7b5361a8b46559",
+      "Toyota Prius Gen. 2 (2004-2009)"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 6,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": false,
+    "carCareReader": "standard-obd"
+  },
+  {
+    "id": "toyota-7eca59b5daab47bd995895fa3f34b394",
+    "brand": "Toyota",
+    "name": "Prius Gen. IV (2015-)",
+    "description": "",
+    "aliases": [
+      "7eca59b5daab47bd995895fa3f34b394",
+      "Toyota Prius Gen. IV (2015+)"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 0,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": false,
+    "carCareReader": "standard-obd"
+  },
+  {
+    "id": "toyota-b5b8e7b41ef44ad99380229d78534d6b",
+    "brand": "Toyota",
+    "name": "Prius Gen.3 2010-",
+    "description": "",
+    "aliases": [
+      "b5b8e7b41ef44ad99380229d78534d6b",
+      "Toyota Prius Gen.3 2010+"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 0,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": false,
+    "carCareReader": "standard-obd"
+  },
+  {
+    "id": "toyota-4087f1f2e120432c8bf7a12c4ab6a812",
+    "brand": "Toyota",
+    "name": "Prius Prime",
+    "description": "",
+    "aliases": [
+      "4087f1f2e120432c8bf7a12c4ab6a812",
+      "Toyota Prius Prime"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 0,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": false,
+    "carCareReader": "standard-obd"
+  },
+  {
+    "id": "toyota-ef0c18c95e95448d9a3c044cb74b568f",
+    "brand": "Toyota",
+    "name": "RAV4 Prime PHEV (2019-2025), Prius Prime (2023-n.d.) / Lexus NX450h+ PHEV",
+    "description": "",
+    "aliases": [
+      "ef0c18c95e95448d9a3c044cb74b568f"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 0,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": false,
+    "carCareReader": "standard-obd"
+  },
+  {
+    "id": "toyota-9249e4ddd98044e49be484a08ab2c6f5",
+    "brand": "Toyota",
+    "name": "Tacoma gen.3 (2016-n.d.)",
+    "description": "",
+    "aliases": [
+      "9249e4ddd98044e49be484a08ab2c6f5",
+      "73a4f50fe2e34916ab8dd94fca1c97d3",
+      "Toyota Tacoma 2016+"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 0,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": false,
+    "carCareReader": "standard-obd"
+  },
+  {
+    "id": "toyota-ca74c01a984f4fea899f30fd2b172449",
+    "brand": "Toyota",
+    "name": "Vitz 2009 CVT",
+    "description": "1KR-FE",
+    "aliases": [
+      "ca74c01a984f4fea899f30fd2b172449",
+      "Toyota Vitz 2009 CVT"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1",
+    "protocol": 0,
+    "header": "",
+    "obd2": true,
+    "prefix": "01",
+    "check": "0100",
+    "testerPresent": "0100",
+    "custom": false,
+    "experimental": false,
+    "carCareReader": "standard-obd"
+  },
+  {
+    "id": "toyota-3b45b1d452014a15a1cd8ab349dd0563",
+    "brand": "Toyota",
+    "name": "WWH-OBD EV (CAN 29 bit) (2026-n.d.)",
+    "description": "",
+    "aliases": [
+      "3b45b1d452014a15a1cd8ab349dd0563"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP7\nATS0\nATM0\nATAT1\r\nATSHDA62E0\r\n22F400",
+    "protocol": 6,
+    "header": "DA62E0",
+    "obd2": true,
+    "prefix": "22F4",
+    "check": "22F400",
+    "testerPresent": "22F400",
+    "custom": true,
+    "experimental": false,
+    "carCareReader": "unavailable"
+  },
+  {
+    "id": "toyota-bd0ed7a7a9c14f56b7f2cf314806cd46",
+    "brand": "Toyota",
+    "name": "WWH-OBD HEV/PHEV (CAN 29 bit) (2026-n.d.)",
+    "description": "RAV4 XA60 EV/PHEV/HV, Wildlander HEV",
+    "aliases": [
+      "bd0ed7a7a9c14f56b7f2cf314806cd46"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP7\nATS0\nATM0\nATAT1\r\nATSHDA00E0\r\n22F400",
+    "protocol": 6,
+    "header": "DA00E0",
+    "obd2": true,
+    "prefix": "22F4",
+    "check": "22F400",
+    "testerPresent": "22F400",
+    "custom": true,
+    "experimental": false,
+    "carCareReader": "unavailable"
+  },
+  {
+    "id": "toyota-ed82ee29f345445faa45c1754035f981",
+    "brand": "Toyota",
+    "name": "WWH-OBD ICE (CAN 29 bit) (2026-n.d.)",
+    "description": "ICE Gasoline/Benzin/Diesel",
+    "aliases": [
+      "ed82ee29f345445faa45c1754035f981"
+    ],
+    "init": "ATZ\nATE0\nATH1\nATSP7\nATS0\nATM0\nATAT1\r\nATSHDA00E0\r\n22F400",
+    "protocol": 6,
+    "header": "DA00E0",
+    "obd2": true,
+    "prefix": "22F4",
+    "check": "22F400",
+    "testerPresent": "22F400",
+    "custom": true,
+    "experimental": false,
+    "carCareReader": "unavailable"
+  }
+]

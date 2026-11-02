@@ -1,0 +1,187 @@
+import 'package:flutter/material.dart';
+
+class ContentList extends StatelessWidget {
+  const ContentList({super.key, required this.children, this.maxWidth = 720});
+  final List<Widget> children;
+  final double maxWidth;
+  @override
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxWidth: maxWidth),
+      child: ListView(padding: const EdgeInsets.all(20), children: children),
+    ),
+  );
+}
+
+class MessageCard extends StatelessWidget {
+  const MessageCard(
+    this.message, {
+    super.key,
+    this.icon = Icons.info_outline,
+    this.action,
+  });
+  final String message;
+  final IconData icon;
+  final Widget? action;
+  @override
+  Widget build(BuildContext context) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: Theme.of(context).colorScheme.primary),
+          const SizedBox(height: 8),
+          Text(message),
+          if (action != null)
+            Padding(padding: const EdgeInsets.only(top: 12), child: action!),
+        ],
+      ),
+    ),
+  );
+}
+
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.text, {super.key});
+  final String text;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 16),
+    child: Text(text, style: Theme.of(context).textTheme.titleLarge),
+  );
+}
+
+String dateText(DateTime value) =>
+    '${value.year}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')} ${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
+
+Future<bool> confirmAction(
+  BuildContext context,
+  String title,
+  String message,
+) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Confirm'),
+          ),
+        ],
+      ),
+    ) ??
+    false;
+
+void showError(BuildContext context, Object error) {
+  if (context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          error.toString().replaceFirst('Invalid argument(s): ', ''),
+        ),
+      ),
+    );
+  }
+}
+
+String? requiredValue(String? value) =>
+    value == null || value.trim().isEmpty ? 'Required' : null;
+String? positiveNumber(String? value) =>
+    int.tryParse(value ?? '') == null || int.parse(value!) <= 0
+    ? 'Enter a positive whole number'
+    : null;
+String? mileageValue(String? value) =>
+    int.tryParse(value ?? '') == null || int.parse(value!) < 0
+    ? 'Enter a non-negative whole number'
+    : null;
+
+class FormFieldInput extends StatelessWidget {
+  const FormFieldInput(
+    this.controller,
+    this.label, {
+    super.key,
+    this.validator = requiredValue,
+    this.secret = false,
+    this.number = false,
+    this.lines = 1,
+  });
+  final TextEditingController controller;
+  final String label;
+  final String? Function(String?)? validator;
+  final bool secret, number;
+  final int lines;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 16),
+    child: TextFormField(
+      controller: controller,
+      decoration: InputDecoration(
+        labelText: label,
+        border: const OutlineInputBorder(),
+      ),
+      validator: validator,
+      obscureText: secret,
+      autocorrect: !secret,
+      enableSuggestions: !secret,
+      keyboardType: number
+          ? TextInputType.number
+          : secret
+          ? TextInputType.visiblePassword
+          : label.contains('Email')
+          ? TextInputType.emailAddress
+          : TextInputType.text,
+      maxLines: lines,
+    ),
+  );
+}
+
+class AsyncAction extends StatefulWidget {
+  const AsyncAction({
+    super.key,
+    required this.label,
+    required this.action,
+    this.icon,
+  });
+  final String label;
+  final Future<void> Function()? action;
+  final IconData? icon;
+  @override
+  State<AsyncAction> createState() => _AsyncActionState();
+}
+
+class _AsyncActionState extends State<AsyncAction> {
+  bool busy = false;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 6),
+    child: FilledButton.icon(
+      onPressed: busy || widget.action == null
+          ? null
+          : () async {
+              setState(() => busy = true);
+              try {
+                await widget.action!();
+              } catch (error) {
+                if (context.mounted) showError(context, error);
+              } finally {
+                if (mounted) setState(() => busy = false);
+              }
+            },
+      icon: busy
+          ? const SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : Icon(widget.icon ?? Icons.check),
+      label: Text(widget.label),
+    ),
+  );
+}

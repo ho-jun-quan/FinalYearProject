@@ -1,0 +1,66 @@
+import 'package:path/path.dart' as p;
+import 'package:sqflite/sqflite.dart';
+
+/// Single local database, with an injectable factory/path for SQLite tests.
+class LocalDatabase {
+  LocalDatabase({DatabaseFactory? factory, this.path})
+    : _factory = factory ?? databaseFactory;
+  static const schemaVersion = 2;
+  final DatabaseFactory _factory;
+  final String? path;
+  Future<Database>? _opening;
+  Future<Database> get database => _opening ??= _open();
+
+  Future<Database> _open() async {
+    final dbPath =
+        path ?? p.join(await _factory.getDatabasesPath(), 'carcare.db');
+    return _factory.openDatabase(
+      dbPath,
+      options: OpenDatabaseOptions(
+        version: schemaVersion,
+        onConfigure: (db) async {
+          await db.execute('PRAGMA foreign_keys = ON');
+        },
+        onCreate: (db, version) => _migrate(db, 0, version),
+        onUpgrade: _migrate,
+      ),
+    );
+  }
+
+  static Future<void> _migrate(Database db, int from, int to) async {
+    if (from < 1 && to >= 1) {
+      await db.execute('''CREATE TABLE users (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL, email TEXT NOT NULL UNIQUE COLLATE NOCASE,
+        password_hash TEXT NOT NULL, password_salt TEXT NOT NULL,
+        password_iterations INTEGER NOT NULL,
+        failed_attempts INTEGER NOT NULL DEFAULT 0, lockout_until INTEGER,
+        created_at INTEGER NOT NULL
+      )''');
+      await db.execute('''CREATE TABLE sessions (
+        token_hash TEXT PRIMARY KEY,
+        owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        expires_at INTEGER NOT NULL, created_at INTEGER NOT NULL
+      )''');
+      await db.execute('''CREATE TABLE records (
+        owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+        kind TEXT NOT NULL, id TEXT NOT NULL, vehicle_id TEXT,
+        data TEXT NOT NULL, updated_at INTEGER NOT NULL,
+        PRIMARY KEY (owner_id, kind, id)
+      )''');
+    }
+    if (from < 2 && to >= 2) {
+      await db.execute(
+        'CREATE INDEX records_vehicle ON records(owner_id, vehicle_id, kind)',
+      );
+      await db.execute('CREATE INDEX sessions_expiry ON sessions(expires_at)');
+      await db.execute('CREATE INDEX sessions_owner ON sessions(owner_id)');
+    }
+  }
+
+  Future<void> close() async {
+    final opening = _opening;
+    _opening = null;
+    if (opening != null) await (await opening).close();
+  }
+}
