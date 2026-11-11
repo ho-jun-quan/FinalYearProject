@@ -5,7 +5,7 @@ import 'package:sqflite/sqflite.dart';
 class LocalDatabase {
   LocalDatabase({DatabaseFactory? factory, this.path})
     : _factory = factory ?? databaseFactory;
-  static const schemaVersion = 2;
+  static const schemaVersion = 4;
   final DatabaseFactory _factory;
   final String? path;
   Future<Database>? _opening;
@@ -28,6 +28,7 @@ class LocalDatabase {
   }
 
   static Future<void> _migrate(Database db, int from, int to) async {
+    // Existing local owners and their records remain separate from cloud users.
     if (from < 1 && to >= 1) {
       await db.execute('''CREATE TABLE users (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -55,6 +56,21 @@ class LocalDatabase {
       );
       await db.execute('CREATE INDEX sessions_expiry ON sessions(expires_at)');
       await db.execute('CREATE INDEX sessions_owner ON sessions(owner_id)');
+    }
+    if (from < 3 && to >= 3) {
+      await db.execute('''CREATE TABLE remote_identities (
+        issuer TEXT NOT NULL, subject TEXT NOT NULL,
+        owner_id INTEGER NOT NULL UNIQUE
+          REFERENCES users(id) ON DELETE CASCADE,
+        actual_email TEXT NOT NULL,
+        PRIMARY KEY (issuer, subject)
+      )''');
+    }
+    if (from < 4 && to >= 4) {
+      await db.execute('ALTER TABLE remote_identities ADD COLUMN phone TEXT');
+      await db.execute(
+        'ALTER TABLE remote_identities ADD COLUMN status INTEGER NOT NULL DEFAULT 1',
+      );
     }
   }
 

@@ -40,6 +40,7 @@ dependencies:
   sqflite: ^2.4.2
   path: ^1.9.1
   cryptography: ^2.7.0
+  http: ^1.6.0
   flutter_secure_storage: ^10.0.0
   internet_connection_checker_plus: ^2.9.0
   flutter_local_notifications: ^19.5.0
@@ -47,6 +48,8 @@ dependencies:
   flutter_foreground_task: ^9.1.0
 
 dev_dependencies:
+  integration_test:
+    sdk: flutter
   flutter_test:
     sdk: flutter
 
@@ -68,6 +71,10 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  assets:
+    - assets/ai/
+    - assets/ai/licenses/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

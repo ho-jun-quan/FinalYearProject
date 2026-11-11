@@ -108,7 +108,7 @@ class ProtonEms700Session extends ObdSession {
     final generation = ++_generation;
     elmVerified = ecuVerified = ecuEvidenceObserved = false;
     sensorReadings.clear();
-    rpmSupport = fuelSupport = PidSupport.unknown;
+    rpmSupport = speedSupport = fuelSupport = PidSupport.unknown;
     vehicleProtocol = identity = '';
     dtcLimitation = null;
     const essentialAt = {
@@ -199,6 +199,7 @@ class ProtonEms700Session extends ObdSession {
           vehicleProtocol = protocol;
         }, generation);
         rpmSupport = PidSupport.supported;
+        speedSupport = PidSupport.supported;
         fuelSupport = PidSupport.unsupported;
         _connected = true;
       });
@@ -302,6 +303,9 @@ class ProtonEms700Session extends ObdSession {
 
   @override
   Future<ObdReading> readRpm() => readSensor(12990003);
+
+  @override
+  Future<ObdReading> readSpeed() => readSensor(12990012);
 
   @override
   Future<ObdReading> readFuel() async =>

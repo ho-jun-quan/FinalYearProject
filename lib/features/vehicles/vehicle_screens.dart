@@ -23,7 +23,7 @@ class VehicleListScreen extends StatelessWidget {
       body: ContentList(
         children: [
           const MessageCard(
-            'Mileage is the manually entered odometer reading. Unsupported OBD2 readings are never substituted for mileage.',
+            'Odometer estimates add distance from ECU speed while monitoring. Correct the reading from your dashboard whenever needed. Unmonitored travel is not counted.',
           ),
           if (app.vehicleList.isEmpty)
             const MessageCard(
@@ -37,7 +37,7 @@ class VehicleListScreen extends StatelessWidget {
                 leading: const Icon(Icons.directions_car),
                 title: Text(vehicle.displayName),
                 subtitle: Text(
-                  '${vehicle.year} · ${vehicle.mileage} km\nScanner: ${vehicle.scannerName ?? 'not assigned'}',
+                  '${vehicle.year} · ${vehicle.estimatedOdometerKm.toStringAsFixed(1)} km (${vehicle.mileageEstimated ? 'estimated' : 'manual'})\nScanner: ${vehicle.scannerName ?? 'not assigned'}',
                 ),
                 onTap: () => Navigator.push(
                   context,
@@ -83,6 +83,7 @@ class VehicleFormScreen extends StatefulWidget {
 
 class _VehicleFormScreenState extends State<VehicleFormScreen> {
   final form = GlobalKey<FormState>();
+  bool _mileageEdited = false;
   late final plate = TextEditingController(text: widget.vehicle?.plate);
   late final make = TextEditingController(text: widget.vehicle?.make);
   late final model = TextEditingController(text: widget.vehicle?.model);
@@ -131,9 +132,10 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
                 'Current odometer (km)',
                 number: true,
                 validator: mileageValue,
+                onChanged: (_) => _mileageEdited = true,
               ),
               const MessageCard(
-                'Your current mileage and scanner association belong only to this account. Update mileage from the vehicle odometer.',
+                'Enter the dashboard odometer to correct an estimate upwards or downwards. Future measured distance is added to the corrected reading.',
               ),
               AsyncAction(
                 label: 'Save vehicle',
@@ -147,7 +149,6 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
                         make: make.text,
                         model: model.text,
                         year: int.parse(year.text),
-                        mileage: int.parse(mileage.text),
                       ) ??
                       Vehicle.create(
                         ownerId: app.ownerId,
@@ -157,14 +158,80 @@ class _VehicleFormScreenState extends State<VehicleFormScreen> {
                         year: int.parse(year.text),
                         mileage: int.parse(mileage.text),
                       );
-                  await app.vehicles.save(app.ownerId, vehicle);
-                  await app.refresh();
+                  await app.saveVehicle(
+                    vehicle,
+                    odometerCorrection: widget.vehicle != null && _mileageEdited
+                        ? int.parse(mileage.text)
+                        : null,
+                  );
                   await app.selectVehicle(vehicle.id);
                   if (context.mounted) Navigator.pop(context);
                 },
               ),
             ],
           ),
+        ),
+      ],
+    ),
+  );
+}
+
+class OdometerCorrectionScreen extends StatefulWidget {
+  const OdometerCorrectionScreen({
+    super.key,
+    required this.app,
+    required this.vehicle,
+  });
+  final AppController app;
+  final Vehicle vehicle;
+
+  @override
+  State<OdometerCorrectionScreen> createState() =>
+      _OdometerCorrectionScreenState();
+}
+
+class _OdometerCorrectionScreenState extends State<OdometerCorrectionScreen> {
+  final form = GlobalKey<FormState>();
+  late final mileage = TextEditingController(text: '${widget.vehicle.mileage}');
+
+  @override
+  void dispose() {
+    mileage.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Correct odometer')),
+    body: ContentList(
+      children: [
+        Text(widget.vehicle.displayName),
+        Text(
+          'Current estimate: ${widget.vehicle.estimatedOdometerKm.toStringAsFixed(1)} km',
+        ),
+        const MessageCard(
+          'Enter the odometer shown on your dashboard. This replaces the app reading, including fractional distance, and recalculates mileage remaining for every maintenance item. Service history stays unchanged.',
+        ),
+        Form(
+          key: form,
+          child: FormFieldInput(
+            mileage,
+            'Actual odometer (km)',
+            number: true,
+            validator: mileageValue,
+          ),
+        ),
+        AsyncAction(
+          label: 'Save odometer correction',
+          icon: Icons.save_outlined,
+          action: () async {
+            if (!form.currentState!.validate()) return;
+            await widget.app.correctOdometer(
+              widget.vehicle,
+              int.parse(mileage.text),
+            );
+            if (context.mounted) Navigator.pop(context);
+          },
         ),
       ],
     ),

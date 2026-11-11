@@ -1,0 +1,20 @@
+{
+  "schema_version": "1.0",
+  "model_id": "carcare-rpm-q4-v1",
+  "model_asset": "assets/ai/carcare-rpm-q4_k_m.gguf",
+  "bytes": 397807520,
+  "sha256": "b000353794020935c052d3df7bd823e7a2d0f9fe2e1676fca0a54be6fb2cc1f6",
+  "quantization": "Q4_K_M",
+  "scope": "rpm",
+  "chat_template": "qwen2.5-chatml-no-tools",
+  "chat_template_sha256": "cd8e9439f0570856fd70470bf8889ebd8b5d1107207f67a5efb46e342330527f",
+  "llama_cpp_commit": "cd959bae99ff4bed22bef2604f45241c09bbb8c8",
+  "base_revision": "7ae557604adf67be50417f59c2c2f167def9a775",
+  "max_input_tokens": 896,
+  "max_output_tokens": 128,
+  "context_tokens": 2048,
+  "threads": 4,
+  "reference_version": "demo-ford-crosschecked-2026-11-02",
+  "rules_version": "carcare-demo-rules-1",
+  "release_status": "integration_prototype"
+}

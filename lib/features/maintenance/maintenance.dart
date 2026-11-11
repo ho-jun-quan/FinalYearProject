@@ -32,6 +32,7 @@ class MaintenanceInterval {
     required this.daysInterval,
     required this.baselineMileage,
     required this.baselineDate,
+    this.remarks = '',
   });
   factory MaintenanceInterval.create({
     required String vehicleId,
@@ -40,6 +41,7 @@ class MaintenanceInterval {
     required int daysInterval,
     required int baselineMileage,
     required DateTime baselineDate,
+    String remarks = '',
   }) => MaintenanceInterval(
     id: newRecordId(),
     vehicleId: vehicleId,
@@ -48,6 +50,7 @@ class MaintenanceInterval {
     daysInterval: daysInterval,
     baselineMileage: baselineMileage,
     baselineDate: baselineDate,
+    remarks: remarks,
   );
 
   final String id;
@@ -59,6 +62,7 @@ class MaintenanceInterval {
   final int daysInterval;
   final int baselineMileage;
   final DateTime baselineDate;
+  final String remarks;
 
   IntervalStatus status(int mileage, {DateTime? now}) {
     final instant = now ?? DateTime.now();
@@ -87,6 +91,7 @@ class MaintenanceInterval {
     int? daysInterval,
     int? baselineMileage,
     DateTime? baselineDate,
+    String? remarks,
   }) => MaintenanceInterval(
     id: id,
     vehicleId: vehicleId,
@@ -95,6 +100,7 @@ class MaintenanceInterval {
     daysInterval: daysInterval ?? this.daysInterval,
     baselineMileage: baselineMileage ?? this.baselineMileage,
     baselineDate: baselineDate ?? this.baselineDate,
+    remarks: remarks ?? this.remarks,
   );
 
   Map<String, Object?> toJson() => {
@@ -105,6 +111,7 @@ class MaintenanceInterval {
     'daysInterval': daysInterval,
     'baselineMileage': baselineMileage,
     'baselineDate': baselineDate.toIso8601String(),
+    'remarks': remarks,
   };
   factory MaintenanceInterval.fromJson(Map<String, Object?> json) =>
       MaintenanceInterval(
@@ -114,7 +121,8 @@ class MaintenanceInterval {
         kmInterval: (json['kmInterval'] as num).toInt(),
         daysInterval: (json['daysInterval'] as num).toInt(),
         baselineMileage: (json['baselineMileage'] as num).toInt(),
-        baselineDate: DateTime.parse(json['baselineDate'] as String),
+        baselineDate: DateTime.parse(json['baselineDate'] as String).toLocal(),
+        remarks: json['remarks'] as String? ?? '',
       );
 }
 
@@ -127,6 +135,7 @@ class ServiceRecord {
     required this.mileage,
     required this.performedAt,
     this.notes = '',
+    this.remarks = '',
   });
   final String id;
   final String vehicleId;
@@ -135,6 +144,7 @@ class ServiceRecord {
   final int mileage;
   final DateTime performedAt;
   final String notes;
+  final String remarks;
   Map<String, Object?> toJson() => {
     'id': id,
     'vehicleId': vehicleId,
@@ -143,6 +153,7 @@ class ServiceRecord {
     'mileage': mileage,
     'performedAt': performedAt.toIso8601String(),
     'notes': notes,
+    'remarks': remarks,
   };
   factory ServiceRecord.fromJson(Map<String, Object?> json) => ServiceRecord(
     id: json['id'] as String,
@@ -150,8 +161,9 @@ class ServiceRecord {
     intervalId: json['intervalId'] as String,
     name: json['name'] as String,
     mileage: (json['mileage'] as num).toInt(),
-    performedAt: DateTime.parse(json['performedAt'] as String),
+    performedAt: DateTime.parse(json['performedAt'] as String).toLocal(),
     notes: json['notes'] as String? ?? '',
+    remarks: json['remarks'] as String? ?? '',
   );
 }
 
@@ -268,6 +280,7 @@ class LocalMaintenanceRepository implements MaintenanceRepository {
       mileage: mileage,
       performedAt: instant,
       notes: notes.trim(),
+      remarks: current.remarks,
     );
     await store.put(
       ownerId,

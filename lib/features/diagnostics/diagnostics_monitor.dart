@@ -11,9 +11,11 @@ import '../../bluetooth/transport.dart';
 import '../../models/vehicle_protocol_catalog.dart';
 import '../../obd/obd_session.dart';
 import '../../ui/debug_controller.dart';
+import '../vehicles/vehicles.dart';
 import 'background_diagnostics.dart';
 import 'dtc_catalog.dart';
 import 'fault_notifications.dart';
+import 'speed_distance.dart';
 import 'telemetry_repository.dart';
 
 typedef DiagnosticAlert = Future<void> Function(
@@ -75,6 +77,9 @@ class DiagnosticsMonitor extends ChangeNotifier with WidgetsBindingObserver {
   DateTime _lastDtcAttempt = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime? _lastDtcSaved;
   final Map<String, DateTime> _lastSampleSaved = {};
+  final _distance = SpeedDistanceAccumulator();
+  Vehicle? _odometerVehicle;
+  int _odometerVersion = 0;
   Future<void> _writes = Future.value();
   String _faultSignature = '';
   String? _error;
@@ -83,6 +88,13 @@ class DiagnosticsMonitor extends ChangeNotifier with WidgetsBindingObserver {
   int? get boundOwnerId => _ownerId;
   String? get boundVehicleId => _vehicleId;
   bool get backgroundEnabled => _backgroundEnabled;
+  bool get backgroundStorageInUse =>
+      _backgroundEnabled ||
+      _startingBackground != null ||
+      _stoppingBackground != null;
+  Future<void> Function()? beforeBackgroundStart;
+  Vehicle? get odometerVehicle => _odometerVehicle;
+  int get odometerVersion => _odometerVersion;
   bool get severeFault => _severeFault;
   bool get elmVerified =>
       _ownerId != null &&
@@ -120,6 +132,18 @@ class DiagnosticsMonitor extends ChangeNotifier with WidgetsBindingObserver {
     _vehicleId = vehicleId;
     _scannerAddress = scannerAddress;
     _scannerName = scannerName;
+    final vehicles = await LocalVehicleRepository(telemetry.store)
+        .list(ownerId);
+    if (request != _bindingRequest ||
+        _ownerId != ownerId ||
+        _vehicleId != vehicleId) {
+      return;
+    }
+    _odometerVehicle = vehicles
+        .where((vehicle) => vehicle.id == vehicleId)
+        .firstOrNull;
+    _odometerVersion++;
+    _distance.reset();
     final latest = await telemetry.latestFaults(ownerId, vehicleId);
     if (request != _bindingRequest ||
         _ownerId != ownerId ||
@@ -143,6 +167,9 @@ class DiagnosticsMonitor extends ChangeNotifier with WidgetsBindingObserver {
     // Invalidate identity synchronously: queued old samples may finish saving,
     // but cannot emit an alert for a newly selected vehicle or signed-out user.
     ++_bindingGeneration;
+    _distance.reset();
+    _odometerVehicle = null;
+    _odometerVersion++;
     _ownerId = null;
     _vehicleId = null;
     _autoReconnect = false;
@@ -238,6 +265,72 @@ class DiagnosticsMonitor extends ChangeNotifier with WidgetsBindingObserver {
       await stopBackground();
     }
     await controller.disconnect();
+    _distance.reset();
+    await _writes;
+  }
+
+  /// Replace an estimate only after the active socket owner drains its writes.
+  /// This also prevents the background engine from racing a manual correction.
+  Future<Vehicle> correctOdometer(int ownerId, String vehicleId, int mileage) =>
+      _changeVehicle(
+        ownerId,
+        vehicleId,
+        () =>
+            LocalVehicleRepository(telemetry.store)
+                .overrideMileage(ownerId, vehicleId, mileage),
+      );
+
+  Future<Vehicle> saveVehicleRecord(
+    int ownerId,
+    Vehicle vehicle, {
+    int? odometerCorrection,
+    bool resumeMonitoring = true,
+  }) => _changeVehicle(ownerId, vehicle.id, () async {
+    final repository = LocalVehicleRepository(telemetry.store);
+    await repository.save(ownerId, vehicle);
+    if (odometerCorrection != null) {
+      return repository.overrideMileage(
+        ownerId,
+        vehicle.id,
+        odometerCorrection,
+      );
+    }
+    return (await repository.list(ownerId))
+        .firstWhere((item) => item.id == vehicle.id);
+  }, resumeMonitoring: resumeMonitoring);
+
+  Future<Vehicle> _changeVehicle(
+    int ownerId,
+    String vehicleId,
+    Future<Vehicle> Function() write, {
+    bool resumeMonitoring = true,
+  }) async {
+    final bound = ownerId == _ownerId && vehicleId == _vehicleId;
+    final resumeBackground = bound && _backgroundEnabled;
+    final resumeConnection = bound && (controller.ready || resumeBackground);
+    if (bound) await disconnect();
+    try {
+      final updated = await write();
+      if (bound && ownerId == _ownerId && vehicleId == _vehicleId) {
+        _odometerVehicle = updated;
+        _scannerAddress = updated.scannerAddress;
+        _scannerName = updated.scannerName;
+        _odometerVersion++;
+        _distance.reset();
+        _notify();
+      }
+      return updated;
+    } finally {
+      if (resumeMonitoring &&
+          resumeConnection &&
+          (backgroundWorker || _appResumed || resumeBackground) &&
+          ownerId == _ownerId &&
+          vehicleId == _vehicleId &&
+          _scannerAddress != null) {
+        await connectSaved();
+        if (resumeBackground && controller.ready) await startBackground();
+      }
+    }
   }
 
   Future<void> retrieveDtcs() async {
@@ -296,9 +389,11 @@ class DiagnosticsMonitor extends ChangeNotifier with WidgetsBindingObserver {
     if (_backgroundEnabled || _ownerId == null || _vehicleId == null) return;
     final ownerId = _ownerId!;
     final vehicleId = _vehicleId!;
+    _captureDistance(ownerId, vehicleId);
     final readings = <String, ObdReading?>{
       'rpm': controller.rpm,
       'fuel': controller.fuel,
+      'speed': controller.speed,
       for (final entry in controller.ems700Readings.entries)
         'ems700:${entry.key}': entry.value,
     };
@@ -357,6 +452,45 @@ class DiagnosticsMonitor extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  void _captureDistance(int ownerId, String vehicleId) {
+    if (!controller.ready || !controller.bluetoothConnected) {
+      _distance.reset();
+      return;
+    }
+    final vehicle = _odometerVehicle;
+    if (vehicle == null) return;
+    final distanceKm = _distance.add(controller.speed, now: DateTime.now());
+    if (distanceKm <= 0) return;
+    final generation = _bindingGeneration;
+    _enqueue(() async {
+      final updated = await LocalVehicleRepository(telemetry.store)
+          .addEstimatedDistance(
+            ownerId,
+            vehicleId,
+            distanceKm,
+            expectedOdometerRevision: vehicle.odometerRevision,
+          );
+      if (_disposed ||
+          generation != _bindingGeneration ||
+          _ownerId != ownerId ||
+          _vehicleId != vehicleId) {
+        return;
+      }
+      if (updated == null) {
+        _distance.reset();
+        final vehicles = await LocalVehicleRepository(telemetry.store)
+            .list(ownerId);
+        _odometerVehicle = vehicles
+            .where((item) => item.id == vehicleId)
+            .firstOrNull;
+      } else {
+        _odometerVehicle = updated;
+      }
+      _odometerVersion++;
+      _notify();
+    });
+  }
+
   Future<void> acknowledgeFault() async {
     _severeFault = false;
     await _cancelAlarm();
@@ -374,6 +508,7 @@ class DiagnosticsMonitor extends ChangeNotifier with WidgetsBindingObserver {
     late final Future<void> starting;
     starting = _startBackground(generation).whenComplete(() {
       if (identical(_startingBackground, starting)) _startingBackground = null;
+      _notify();
     });
     _startingBackground = starting;
     return starting;
@@ -387,6 +522,7 @@ class DiagnosticsMonitor extends ChangeNotifier with WidgetsBindingObserver {
     }
     final stopping = _stoppingBackground;
     if (stopping != null) await stopping;
+    await beforeBackgroundStart?.call();
     final ownerId = _ownerId;
     final vehicleId = _vehicleId;
     final address = _scannerAddress;
@@ -462,6 +598,7 @@ class DiagnosticsMonitor extends ChangeNotifier with WidgetsBindingObserver {
       throw StateError('Could not save the background scanner binding.');
     }
     await controller.disconnect();
+    await _writes;
     if (!current()) return;
     _backgroundEnabled = true;
     _autoReconnect = false;
@@ -503,6 +640,7 @@ class DiagnosticsMonitor extends ChangeNotifier with WidgetsBindingObserver {
     late final Future<void> stopping;
     stopping = _stopBackground().whenComplete(() {
       if (identical(_stoppingBackground, stopping)) _stoppingBackground = null;
+      _notify();
     });
     _stoppingBackground = stopping;
     return stopping;
@@ -579,10 +717,12 @@ class DiagnosticsMonitor extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _resetMirroredState(String state) {
+    _distance.reset();
     _backgroundElmVerified = _backgroundEcuVerified = false;
     controller.ready = controller.bluetoothConnected = controller.busy = false;
     controller.state = state;
     controller.rpm = controller.fuel = null;
+    controller.speed = null;
     controller.ems700Readings.clear();
     controller.dtcs = null;
     controller.dtcTime = null;
@@ -631,6 +771,19 @@ class DiagnosticsMonitor extends ChangeNotifier with WidgetsBindingObserver {
     controller.dtcLimitation = data['dtcLimitation'] as String?;
     controller.rpm = _decodeReading(data['rpm']);
     controller.fuel = _decodeReading(data['fuel']);
+    controller.speed = _decodeReading(data['speed']);
+    final odometer = data['odometer'];
+    if (odometer is Map) {
+      final vehicle = Vehicle.fromJson(Map<String, Object?>.from(odometer));
+      if (vehicle.ownerId == _ownerId &&
+          vehicle.id == _vehicleId &&
+          (_odometerVehicle?.estimatedOdometerKm !=
+                  vehicle.estimatedOdometerKm ||
+              _odometerVehicle?.odometerRevision != vehicle.odometerRevision)) {
+        _odometerVehicle = vehicle;
+        _odometerVersion++;
+      }
+    }
     controller.dtcs = (data['codes'] as List?)?.cast<String>();
     controller.dtcTime = data['dtcTime'] is String
         ? DateTime.parse(data['dtcTime'] as String)
@@ -668,6 +821,8 @@ class DiagnosticsMonitor extends ChangeNotifier with WidgetsBindingObserver {
     'dtcLimitation': controller.dtcLimitation,
     'rpm': _encodeReading(controller.rpm),
     'fuel': _encodeReading(controller.fuel),
+    'speed': _encodeReading(controller.speed),
+    'odometer': _odometerVehicle?.toJson(),
     'codes': controller.dtcs,
     'dtcTime': controller.dtcTime?.toIso8601String(),
     'severe': _severeFault,
@@ -687,12 +842,34 @@ class DiagnosticsMonitor extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> restoreProtocol(String? id) async {
     if (id == null) return;
-    for (final option in VehicleProtocolCatalog.values) {
+    for (final option in VehicleProtocolCatalog.allOptions) {
       if (option.id == id) {
         await controller.selectProtocolOption(option, reconnect: false);
         return;
       }
     }
+  }
+
+  Future<void> reloadStoredOdometer() async {
+    if (backgroundStorageInUse) return;
+    final owner = _ownerId, id = _vehicleId;
+    if (owner == null || id == null) return;
+    _enqueue(() async {
+      final saved = (await LocalVehicleRepository(telemetry.store).list(owner))
+          .where((v) => v.id == id)
+          .firstOrNull;
+      if (_ownerId != owner || _vehicleId != id || backgroundStorageInUse) {
+        return;
+      }
+      if (saved != null &&
+          saved.toJson().toString() != _odometerVehicle?.toJson().toString()) {
+        _distance.reset();
+      }
+      _odometerVehicle = saved;
+      _odometerVersion++;
+      _notify();
+    });
+    await _writes;
   }
 
   @override

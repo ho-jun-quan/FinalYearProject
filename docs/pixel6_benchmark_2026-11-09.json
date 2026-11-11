@@ -1,0 +1,77 @@
+{
+  "probe": {
+    "model_id": "carcare-rpm-q4-v1",
+    "passed": true,
+    "build_mode": "profile",
+    "baseline_resident_bytes": 175046656,
+    "device": "Pixel 6",
+    "installed_before_run": true,
+    "load_ms": 916,
+    "loaded_resident_bytes": 693481472,
+    "replays": [
+      {
+        "rpm": 917.0,
+        "elapsed_ms": 11537,
+        "answer": "Engine speed in this recorded replay is 917.0 rpm. RPM measures how fast the engine turns. Fuel level and the DTC scan are unavailable. This recorded sample cannot establish current vehicle health.",
+        "used_offline_explanation": true,
+        "degraded": false,
+        "resident_bytes": 714907648
+      },
+      {
+        "rpm": 0.0,
+        "elapsed_ms": 8360,
+        "answer": "Engine speed: 0 rpm. Fuel tank level is unavailable. The DTC scan is incomplete or unavailable. These readings alone cannot establish vehicle health.",
+        "used_offline_explanation": false,
+        "degraded": true,
+        "resident_bytes": 714285056
+      },
+      {
+        "rpm": 2114.75,
+        "elapsed_ms": 12564,
+        "answer": "Engine speed in this recorded replay is 2114.75 rpm. RPM measures how fast the engine turns. Fuel level and the DTC scan are unavailable. This recorded sample cannot establish current vehicle health.",
+        "used_offline_explanation": true,
+        "degraded": false,
+        "resident_bytes": 714309632
+      }
+    ],
+    "cached_reload_ms": 614,
+    "cancel_and_reload": true,
+    "max_resident_bytes": 736534528,
+    "completed_at": "2026-11-08T19:11:26.341494Z"
+  },
+  "environment": {
+    "android_api": 37,
+    "android_version": "17",
+    "connection": "wireless_adb",
+    "airplane_mode": false,
+    "battery_percent": 100,
+    "ac_powered": true,
+    "battery_temperature_c": 33.9,
+    "initial_thermal_status": 0,
+    "model_sha256": "b000353794020935c052d3df7bd823e7a2d0f9fe2e1676fca0a54be6fb2cc1f6"
+  },
+  "memory_sample_during_run": {
+    "pss_kib": 646638,
+    "rss_kib": 764148,
+    "swap_pss_kib": 21103
+  },
+  "benchmark_activity_launch": {
+    "launch_state": "WARM",
+    "total_ms": 265,
+    "wait_ms": 270
+  },
+  "limitations": [
+    "Already installed model; fresh installation not timed",
+    "Airplane mode not tested",
+    "Synthetic RPM replay, not real vehicle diagnostic validation",
+    "Zero-RPM output rejected; deterministic fallback used",
+    "Profile-mode inference; final release inference still requires acceptance"
+  ],
+  "normal_release_app_restored": true,
+  "normal_release_activity_launch": {
+    "launch_state": "COLD",
+    "total_ms": 233,
+    "wait_ms": 236,
+    "scope": "Android activity launch to first frame; not AI inference"
+  }
+}

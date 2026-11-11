@@ -10,14 +10,24 @@ import 'session_token_store.dart';
 export 'session_token_store.dart';
 
 class Account {
-  const Account({required this.id, required this.name, required this.email});
+  const Account({
+    required this.id,
+    required this.name,
+    required this.email,
+    this.phone,
+    this.status = 1,
+  });
   final int id;
   final String name;
   final String email;
+  final String? phone;
+  final int status;
   factory Account.fromMap(Map<String, Object?> map) => Account(
     id: map['id']! as int,
     name: map['name']! as String,
     email: map['email']! as String,
+    phone: map['phone'] as String?,
+    status: (map['status'] as num?)?.toInt() ?? 1,
   );
 }
 
@@ -76,6 +86,42 @@ abstract interface class AuthRepository {
   Future<Account> updateProfile({required String name, required String email});
   Future<void> changePassword(String currentPassword, String newPassword);
   Future<void> deleteAccount(String password);
+}
+
+/// Optional cloud-account capabilities; local repositories and test doubles keep
+/// the original account contract.
+abstract interface class RemoteAccountRepository {
+  bool get isRemote;
+  Future<void> requestPasswordRecovery(String email);
+  Future<void> resetPasswordWithCode({
+    required String email,
+    required String token,
+    required String newPassword,
+  });
+}
+
+abstract interface class RemoteContactProfile {
+  Future<Account> updateContactProfile({
+    required String name,
+    required String email,
+    String? phone,
+  });
+}
+
+/// Cloud availability is separate from the identity used by local features.
+abstract interface class AccountServiceAvailability {
+  bool get isOffline;
+  Stream<void> get onAvailabilityChanged;
+  Future<void> revalidateSession();
+}
+
+/// Invalid credentials/expired remembered sessions must also stop vehicle work.
+abstract interface class AccountSessionLifecycle {
+  Stream<void> get onSessionInvalidated;
+
+  /// After disposal, completes when pending work and resource cleanup finish.
+  Future<void> get settledFuture;
+  void dispose();
 }
 
 /// Offline authentication with salted PBKDF2 hashes and expiring session tokens.

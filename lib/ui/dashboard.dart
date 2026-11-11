@@ -37,7 +37,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     try {
       final id = await _selectionStore.read();
       if (!mounted) return;
-      for (final option in VehicleProtocolCatalog.values) {
+      for (final option in VehicleProtocolCatalog.allOptions) {
         if (option.id == id) {
           await controller.selectProtocolOption(option, reconnect: false);
           break;
@@ -121,8 +121,9 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     final option = await Navigator.of(context).push<VehicleProtocolOption>(
       MaterialPageRoute(
         builder: (_) => VehicleProtocolSelector(
-          options: VehicleProtocolCatalog.values,
+          options: VehicleProtocolCatalog.allOptions,
           selectedId: controller.selectedProtocolOption?.id,
+          showAllObdProtocols: true,
         ),
       ),
     );
@@ -204,7 +205,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
                     if (c.attemptProfile != null)
                       Text(
                         '${evidencePrefix}Connection profile: '
-                        '${c.attemptProfile!.label}',
+                        '${c.attemptConnectionLabel}',
                       ),
                     Text(
                       'Bluetooth: ${c.bluetoothConnected ? 'Connected (RFCOMM SPP)' : 'Disconnected'}',
@@ -287,12 +288,16 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Connection profile: ${c.selectedProfile.label}',
+                      'Connection profile: ${c.selectedConnectionLabel}',
                       style: TextStyle(fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      c.selectedProfile.profile == VehicleProfile.genericAuto
+                      c.isExplicitObdProtocolAttempt
+                          ? 'One bounded attempt of the selected ELM protocol is used. '
+                                'Protocol 0 enables automatic protocol search; fixed protocol attempts do not switch silently.'
+                          : c.selectedProfile.profile ==
+                                VehicleProfile.genericAuto
                           ? 'ECU diagnostics retries generic OBD once, then may try experimental KWP fast-init. '
                                 'This candidate uses standard requests and requires a matching ECU reply. '
                                 'Allow up to 60 seconds; Cancel closes the connection.'
@@ -378,6 +383,12 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
             _reading(
               c.isEms700 ? 'Engine RPM • EMS700' : 'Engine RPM • Mode 01 / 0C',
               c.rpm,
+            ),
+            _reading(
+              c.isEms700
+                  ? 'Vehicle speed • EMS700'
+                  : 'Vehicle speed • Mode 01 / 0D',
+              c.speed,
             ),
             if (c.isEms700) ...[
               const Text(

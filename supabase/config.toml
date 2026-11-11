@@ -1,0 +1,61 @@
+project_id = "carcare-mobileapp"
+
+[auth]
+enabled = true
+site_url = "http://localhost:3000"
+additional_redirect_urls = []
+jwt_expiry = 900
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+enable_signup = true
+enable_anonymous_sign_ins = false
+minimum_password_length = 8
+password_requirements = "lower_upper_letters_digits_symbols"
+
+# Native "Require current password when changing password" is mandatory too.
+# Apply it with tool/configure_hosted_auth.cjs or hosted Auth settings;
+# npm run supabase:start configures the supported local server variable
+# GOTRUE_SECURITY_UPDATE_PASSWORD_REQUIRE_CURRENT_PASSWORD=true.
+# Do not infer that deploying this TOML applies that separate hosted setting.
+# CAPTCHA must stay disabled: the current app/API do not collect captcha tokens.
+
+[auth.email]
+enabled = true
+enable_confirmations = false
+double_confirm_changes = false
+secure_password_change = false
+max_frequency = "1m"
+otp_length = 6
+otp_expiry = 600
+
+[auth.email.template.recovery]
+subject = "Your CarCare password recovery code"
+content_path = "./supabase/templates/recovery.html"
+
+# CarCare counts credential failures in its service-only API/database flow.
+# The paid native password hook is not required and stays disabled locally too.
+[auth.hook.password_verification_attempt]
+enabled = false
+uri = "pg-functions://postgres/public/carcare_password_verification_attempt"
+
+[auth.hook.before_user_created]
+enabled = true
+uri = "pg-functions://postgres/public/carcare_before_user_created"
+
+# Public registration/login/recovery cannot supply a JWT. Sensitive actions
+# perform getUser + live session checks inside the function instead.
+[functions.client-account]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/client-account/index.ts"
+
+[functions.client-bookings]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/client-bookings/index.ts"
+
+[functions.client-data]
+enabled = true
+verify_jwt = false
+entrypoint = "./functions/client-data/index.ts"
+

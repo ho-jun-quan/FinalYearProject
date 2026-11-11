@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import '../../app/app_controller.dart';
 import '../../core/widgets/common.dart';
 import '../auth/profile_screen.dart';
+import '../auth/auth_repository.dart';
 import '../bookings/booking_screens.dart';
 import '../diagnostics/diagnostic_screens.dart';
 import '../vehicles/vehicle_screens.dart';
+import 'cloud_sync_screen.dart';
 
 class SettingsView extends StatelessWidget {
   const SettingsView({super.key, required this.app});
@@ -46,7 +48,9 @@ class SettingsView extends StatelessWidget {
                 app.selectedVehicle?.scannerName ??
                     'Select a vehicle and assign its scanner',
               ),
-              onTap: app.selectedVehicle == null
+              onTap:
+                  app.selectedVehicle == null &&
+                      app.auth is! RemoteAccountRepository
                   ? null
                   : () => Navigator.push(
                       context,
@@ -67,6 +71,18 @@ class SettingsView extends StatelessWidget {
                       ),
                     ),
             ),
+            if (app.cloudSync != null)
+              ListTile(
+                leading: const Icon(Icons.cloud_sync_outlined),
+                title: const Text('Cloud sync'),
+                subtitle: Text(app.cloudSync!.status),
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute<void>(
+                    builder: (_) => CloudSyncScreen(app: app),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -155,8 +171,10 @@ class SettingsView extends StatelessWidget {
         'Language preference changes the main navigation and platform controls. Diagnostic explanations and detailed forms currently use English.',
       ),
       const SectionTitle('Privacy & integrations'),
-      const MessageCard(
-        'Accounts and records are local to this device. Email verification/recovery, workshop directory, remote service resets, dispatch and AI inference require their respective integrations. Location is requested only after explicit consent in an emergency draft.',
+      MessageCard(
+        app.auth is RemoteAccountRepository
+            ? 'Your account profile is saved online. Submitted appointments, their vehicle details and diagnostic snapshots are shared with recipient workshops. Unsent drafts remain on this device. GPS is shared only with consent. Workshop acceptance is required before assistance is confirmed. Remote maintenance resets require a separate integration.'
+            : 'Accounts and records are local to this device. Recorded RPM explanations run offline on supported devices and do not provide a general health diagnosis. Email verification/recovery, workshop directory, remote service resets and dispatch require their respective integrations. Location is requested only after explicit consent in an emergency draft.',
       ),
       AsyncAction(label: 'Sign out', icon: Icons.logout, action: app.logout),
     ],

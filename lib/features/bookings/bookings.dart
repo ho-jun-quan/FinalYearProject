@@ -7,6 +7,7 @@ enum BookingStatus {
   approved,
   denied,
   inProgress,
+  onHold,
   completed,
   cancelled,
 }
@@ -39,6 +40,19 @@ class Booking {
     this.longitude,
     this.triggeredByFault = false,
     this.remoteId,
+    this.workshopId,
+    this.slotId,
+    this.remoteVehicleId,
+    this.revision = 0,
+    this.dispatchRecipientCount = 0,
+    this.locationRecordedAt,
+    this.lastSyncedAt,
+    this.remoteStatusText,
+    this.submissionPending = false,
+    this.serviceChecklist,
+    this.emergencyStatus,
+    this.bayNumber,
+    this.assignedMechanic,
   });
   factory Booking.create({
     required String vehicleId,
@@ -107,18 +121,45 @@ class Booking {
   final double? longitude;
   final bool triggeredByFault;
   final String? remoteId;
+  final String? workshopId;
+  final String? slotId;
+  final String? remoteVehicleId;
+  final int revision;
+  final int dispatchRecipientCount;
+  final DateTime? locationRecordedAt;
+  final DateTime? lastSyncedAt;
+  final String? remoteStatusText;
+  final bool submissionPending;
+  final Map<String, Object?>? serviceChecklist;
+  final String? emergencyStatus;
+  final String? bayNumber;
+  final String? assignedMechanic;
+  bool get modifiable =>
+      !submissionPending &&
+      remoteId != null &&
+      !emergency &&
+      {BookingStatus.pending, BookingStatus.approved}.contains(status);
+  bool get cancellable =>
+      !submissionPending &&
+      (editable ||
+          remoteId != null &&
+              {BookingStatus.pending, BookingStatus.approved}.contains(status));
   bool get localOnly => remoteId == null;
-  bool get editable => status == BookingStatus.draft && localOnly;
+  bool get editable =>
+      status == BookingStatus.draft && localOnly && !submissionPending;
   bool get isHistory =>
       status == BookingStatus.completed ||
       status == BookingStatus.cancelled ||
       status == BookingStatus.denied;
-  String get statusLabel => localOnly && status == BookingStatus.draft
+  String get statusLabel => submissionPending
+      ? 'Awaiting server confirmation'
+      : localOnly && status == BookingStatus.draft
       ? 'Local draft · not sent'
       : localOnly && status == BookingStatus.cancelled
       ? 'Cancelled locally · not sent'
       : switch (status) {
           BookingStatus.inProgress => 'In progress',
+          BookingStatus.onHold => 'On hold (missing parts)',
           _ => status.name[0].toUpperCase() + status.name.substring(1),
         };
 
@@ -139,6 +180,10 @@ class Booking {
     double? latitude,
     double? longitude,
     bool clearLocation = false,
+    String? workshopId,
+    String? slotId,
+    DateTime? locationRecordedAt,
+    bool clearWorkshop = false,
   }) {
     final consent = locationConsent ?? this.locationConsent;
     return Booking(
@@ -170,15 +215,28 @@ class Booking {
       longitude: !consent || clearLocation ? null : longitude ?? this.longitude,
       triggeredByFault: triggeredByFault,
       remoteId: remoteId,
+      workshopId: clearWorkshop ? null : workshopId ?? this.workshopId,
+      slotId: clearWorkshop ? null : slotId ?? this.slotId,
+      remoteVehicleId: remoteVehicleId,
+      revision: revision,
+      dispatchRecipientCount: dispatchRecipientCount,
+      locationRecordedAt: locationRecordedAt ?? this.locationRecordedAt,
+      lastSyncedAt: lastSyncedAt,
+      remoteStatusText: remoteStatusText,
+      submissionPending: submissionPending,
+      serviceChecklist: serviceChecklist,
+      emergencyStatus: emergencyStatus,
+      bayNumber: bayNumber,
+      assignedMechanic: assignedMechanic,
     );
   }
 
   Map<String, Object?> toJson() => {
     'id': id,
     'vehicleId': vehicleId,
-    'scheduledAt': scheduledAt.toIso8601String(),
-    'createdAt': createdAt.toIso8601String(),
-    'updatedAt': updatedAt.toIso8601String(),
+    'scheduledAt': scheduledAt.toUtc().toIso8601String(),
+    'createdAt': createdAt.toUtc().toIso8601String(),
+    'updatedAt': updatedAt.toUtc().toIso8601String(),
     'workshopName': workshopName,
     'serviceType': serviceType,
     'notes': notes,
@@ -190,21 +248,34 @@ class Booking {
     'emergency': emergency,
     'workshopMode': workshopMode.name,
     'transport': transport.name,
-    'eta': eta?.toIso8601String(),
+    'eta': eta?.toUtc().toIso8601String(),
     'locationConsent': locationConsent,
     'latitude': locationConsent ? latitude : null,
     'longitude': locationConsent ? longitude : null,
     'triggeredByFault': triggeredByFault,
     'remoteId': remoteId,
+    'workshopId': workshopId,
+    'slotId': slotId,
+    'remoteVehicleId': remoteVehicleId,
+    'revision': revision,
+    'dispatchRecipientCount': dispatchRecipientCount,
+    'locationRecordedAt': locationRecordedAt?.toUtc().toIso8601String(),
+    'lastSyncedAt': lastSyncedAt?.toUtc().toIso8601String(),
+    'remoteStatusText': remoteStatusText,
+    'submissionPending': submissionPending,
+    'serviceChecklist': serviceChecklist,
+    'emergencyStatus': emergencyStatus,
+    'bayNumber': bayNumber,
+    'assignedMechanic': assignedMechanic,
   };
   factory Booking.fromJson(Map<String, Object?> json) {
     final consent = json['locationConsent'] == true;
     return Booking(
       id: json['id'] as String,
       vehicleId: json['vehicleId'] as String,
-      scheduledAt: DateTime.parse(json['scheduledAt'] as String),
-      createdAt: DateTime.parse(json['createdAt'] as String),
-      updatedAt: DateTime.parse(json['updatedAt'] as String),
+      scheduledAt: DateTime.parse(json['scheduledAt'] as String).toLocal(),
+      createdAt: DateTime.parse(json['createdAt'] as String).toLocal(),
+      updatedAt: DateTime.parse(json['updatedAt'] as String).toLocal(),
       workshopName: json['workshopName'] as String,
       serviceType: json['serviceType'] as String? ?? 'Routine maintenance',
       notes: json['notes'] as String? ?? '',
@@ -226,12 +297,32 @@ class Booking {
       transport: TransportMethod.values.byName(
         json['transport'] as String? ?? 'flatbed',
       ),
-      eta: json['eta'] == null ? null : DateTime.parse(json['eta'] as String),
+      eta: json['eta'] == null
+          ? null
+          : DateTime.parse(json['eta'] as String).toLocal(),
       locationConsent: consent,
       latitude: consent ? (json['latitude'] as num?)?.toDouble() : null,
       longitude: consent ? (json['longitude'] as num?)?.toDouble() : null,
       triggeredByFault: json['triggeredByFault'] == true,
       remoteId: json['remoteId'] as String?,
+      workshopId: json['workshopId'] as String?,
+      slotId: json['slotId'] as String?,
+      remoteVehicleId: json['remoteVehicleId'] as String?,
+      revision: (json['revision'] as num?)?.toInt() ?? 0,
+      dispatchRecipientCount:
+          (json['dispatchRecipientCount'] as num?)?.toInt() ?? 0,
+      locationRecordedAt: DateTime.tryParse(
+        json['locationRecordedAt'] as String? ?? '',
+      ),
+      lastSyncedAt: DateTime.tryParse(json['lastSyncedAt'] as String? ?? ''),
+      remoteStatusText: json['remoteStatusText'] as String?,
+      submissionPending: json['submissionPending'] == true,
+      serviceChecklist: json['serviceChecklist'] is Map
+          ? Map<String, Object?>.from(json['serviceChecklist'] as Map)
+          : null,
+      emergencyStatus: json['emergencyStatus'] as String?,
+      bayNumber: json['bayNumber'] as String?,
+      assignedMechanic: json['assignedMechanic'] as String?,
     );
   }
 }
@@ -352,12 +443,47 @@ class Workshop {
     required this.address,
     this.latitude,
     this.longitude,
+    this.distanceKm,
   });
   final String id;
   final String name;
   final String address;
   final double? latitude;
   final double? longitude;
+  final double? distanceKm;
+}
+
+class WorkshopSlot {
+  const WorkshopSlot({
+    required this.id,
+    required this.workshopId,
+    required this.startsAt,
+    required this.endsAt,
+    required this.available,
+  });
+  final String id;
+  final String workshopId;
+  final DateTime startsAt;
+  final DateTime endsAt;
+  final int available;
+}
+
+abstract interface class PortalBookingRepository {
+  Future<List<Workshop>> workshops(
+    int ownerId, {
+    double? latitude,
+    double? longitude,
+    double radiusKm = 25,
+  });
+  Future<List<WorkshopSlot>> availableSlots(
+    int ownerId,
+    String workshopId, {
+    DateTime? from,
+  });
+  Future<Booking> submit(int ownerId, Booking draft);
+  Future<Booking> updateBooking(int ownerId, Booking booking);
+  Future<List<Booking>> refreshBookings(int ownerId, {String? vehicleId});
+  Future<Booking> retryPending(int ownerId, Booking booking);
 }
 
 class WorkshopPortalUnavailable implements Exception {

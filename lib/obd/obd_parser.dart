@@ -276,6 +276,9 @@ class ObdParser {
   static double fuel(String response) =>
       pid(response, 0x2f, 1).first[0] * 100 / 255;
 
+  static double speed(String response) =>
+      pid(response, 0x0d, 1).first[0].toDouble();
+
   static List<String> dtcs(String response, {required bool can}) {
     final codes = <String>{};
     for (final data in payloads(response, '03')) {

@@ -46,6 +46,12 @@ search and Android persistence use the existing selector/controller path.
 Reopening a selected OBD protocol returns to the corresponding Toyota tab.
 The default Toyota profile remains unchanged.
 
+The Task 1 debug console additionally lists all standard ELM protocol numbers
+0-9. Number 0 runs automatic adapter search; numbered choices use the adapter's
+temporary `ATTPn` command and are verified against the reported protocol. This
+test menu is separate from the original 29 manufacturer profile entries. The
+recovered KWP 4 selection continues to use its exact `ATSP4` profile setup.
+
 The implementation uses the existing reviewed standard-OBD legacy service:
 
 ```text

@@ -1,5 +1,11 @@
 # Customer application implementation
 
+9 November update: [modules 5/6 and schema-aligned accounts](supabase_bookings.md)
+now provide the cloud workshop adapter alongside the local draft repository.
+The local-only booking descriptions below remain accurate for the explicitly
+injected local development controller; production Supabase accounts can submit,
+modify, transfer, cancel and refresh requests after backend deployment.
+
 ## Source and scope
 
 Read the supplied Project I report before implementation: section 3.4 (including
@@ -8,10 +14,12 @@ red Material 3, vehicle-selector and four-tab structure. Forms and content lists
 use constrained responsive widths; tests exercise 320, 412 and 1000 logical
 pixels, including increased text scale.
 
-Local functionality is identical online and offline. The internet status uses
+Vehicle/maintenance/draft functionality remains local. Supabase registration,
+login, remembered-session restoration and account changes require internet. The internet status uses
 `internet_connection_checker_plus`, rather than assuming a network interface
-means usable internet. It does not gate registration, login, vehicles, readings,
-service records, booking drafts or settings.
+means usable internet. It does not gate local vehicles, readings,
+service records, booking drafts or settings after sign-in. See
+[Supabase account deployment and behavior](supabase_accounts.md).
 
 ## Architecture and data boundaries
 
@@ -20,7 +28,9 @@ service records, booking drafts or settings.
 - `lib/core`: versioned SQLite schema/migrations, owner-scoped record storage,
   connectivity, device-local notifications and reusable state/form widgets.
 - `lib/features/auth`: account repository, validation, secure token abstraction,
-  login/registration/profile, current-password change and immediate local deletion.
+  Supabase login/registration/profile, recovery, current-password change and
+  password-confirmed remote deletion followed by scoped local erasure. The
+  original local repository remains available for explicit test/development use.
 - Other feature directories hold typed vehicles, maintenance/service history,
   telemetry/DTCs, AI contract, bookings/emergency drafts and persisted settings.
 - `lib/bluetooth`, `lib/obd`, `lib/services/obd`, `lib/models` and the Task 1 UI
@@ -28,18 +38,40 @@ service records, booking drafts or settings.
 
 SQLite migrations enable foreign keys and indexed owner/kind/vehicle records.
 Account deletion cascades local data; vehicle deletion removes its associated
-records after the scanner is stopped. Password hashes use PBKDF2-HMAC-SHA256,
-210,000 iterations and independent random salts. Three failed passwords persist
-a 15-minute lockout. Remember Me uses a random secure-storage token, storing only
-its hash and 30-day expiry in SQLite. A non-remembered session is not restored.
+records after the scanner is stopped. Supabase Auth owns cloud account
+credentials; remote UUID/project mappings allocate separate integer local owners
+without claiming same-email legacy accounts. Remember Me persists rotating
+Supabase tokens only in OS secure storage, with a fixed 30-day deadline.
+A non-remembered session is not restored. The legacy local repository retains
+PBKDF2-HMAC-SHA256 hashes and local lockout behavior for its explicit callers.
 SQLite telemetry/profile data itself is not encrypted; Android app isolation and
 disabled Android backup apply. Do not represent this as end-to-end encryption.
 
 Maintenance thresholds are user/manufacturer-configured, not invented universal
 service recommendations. A zero distance or time threshold disables that axis;
 at least one must be positive. Due status is the maximum elapsed distance/time
-ratio. Resets save service history and a new baseline. Mileage cannot decrease
-and is always a manually entered odometer value, never an unsupported PID.
+ratio. Resets save service history and a new baseline, including a snapshot of
+optional interval remarks. With no verified ECU odometer reader, mileage starts
+from the user's dashboard reading and adds distance from consecutive valid ECU
+speed samples (standard `010D` or EMS700 `2210BC`). Trapezoidal integration retains
+fractional kilometres in the vehicle record; whole kilometres drive the existing
+maintenance thresholds. Updates are independent of the 15-second telemetry
+history throttle and propagate to the selected vehicle and all maintenance items.
+
+Speed samples must be finite, 0–300 km/h, in order, fresh, and at most 15 seconds
+apart. Failed/unsupported readings and disconnects reset continuity. Unobserved
+travel is not counted. Foreground monitoring and the background worker have one
+socket owner; the worker saves mileage and sends odometer snapshots to the UI.
+Vehicle/account switches reset the speed segment. Estimates survive reconnection
+but a speed sample from a previous session never bridges the disconnected time.
+
+**Correct odometer** on Service Intervals or Live Vehicle Telemetry, and the
+odometer field in Edit vehicle, can replace mileage upwards or downwards. The
+active monitor stops and drains writes before a correction, discards the old
+fraction, increments the baseline revision, and resumes previously active
+monitoring. This leaves completed-service records and interval baselines intact.
+Ordinary stale metadata saves retain newer mileage; the correction path is
+explicit. Existing vehicle and interval records use backward-compatible defaults.
 
 Bookings snapshot the account, vehicle, stored telemetry and DTCs. Local create,
 edit and cancellation do not imply workshop acknowledgement. Emergency drafts
@@ -50,7 +82,7 @@ Nearby mode explicitly has no directory results until a backend is supplied.
 
 The Task 1 Classic RFCOMM/ELM327 implementation is reused, including its protocol
 catalog and unsupported/error states. BLE-only adapters are not supported. Save a
-scanner and protocol per vehicle, then connect explicitly. RPM/fuel are real ECU
+scanner and protocol per vehicle, then connect explicitly. RPM/speed/fuel are real ECU
 values when supported. Successful samples are saved periodically; Mode 03 or the
 selected supported ECU reader supplies DTCs. A local lookup translates only known
 codes, leaving unknown codes explicitly untranslated. P0217/P0524 trigger the
@@ -106,7 +138,10 @@ Pixel 6/ECU acceptance run is claimed for these customer workflows.
 
 ## Integration blockers (explicit unavailable states)
 
-1. Email infrastructure: no verification, reset email or simulated delivery.
+1. Supabase account infrastructure: deploy the account function/migration and
+   configure Auth hooks and real recovery SMTP as described in
+   [account setup](supabase_accounts.md). Verification/activation is deliberately
+   excluded; recovery has an implementation but needs configured delivery.
 2. Task 4: inject a validated `HealthModel` with its preprocessing, input coverage,
    model version and real inference implementation. Current state is always
    **AI model not configured**, with real local data available to the interface.

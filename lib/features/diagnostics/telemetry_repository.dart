@@ -41,12 +41,20 @@ class FaultSnapshot {
     required this.vehicleId,
     required this.codes,
     required this.timestamp,
+    this.protocolDefinitions = const [],
   });
   final String id;
   final String vehicleId;
   final List<String> codes;
   final DateTime timestamp;
-  List<DtcDefinition> get definitions => codes.map(DtcCatalog.lookup).toList();
+  final List<DtcDefinition> protocolDefinitions;
+  List<DtcDefinition> get definitions => codes
+      .map(
+        (code) =>
+            protocolDefinitions.where((d) => d.code == code).firstOrNull ??
+            DtcCatalog.lookup(code),
+      )
+      .toList();
   bool get severe => definitions.any((definition) => definition.severe);
   Map<String, Object?> toMap() => {
     'id': id,
@@ -76,6 +84,19 @@ abstract interface class TelemetryDataSource {
 class TelemetryRepository implements TelemetryDataSource {
   TelemetryRepository(this.store);
   final RecordStore store;
+  Future<List<DtcDefinition>> protocols(int ownerId) async =>
+      (await store.list(ownerId, 'dtcProtocol'))
+          .where(
+            (row) =>
+                row['code'] is String &&
+                DtcCatalog.isValidCode(row['code'] as String),
+          )
+          .map(DtcDefinition.fromProtocol)
+          .toList();
+
+  Future<DtcDefinition> definition(int ownerId, String code) async =>
+      (await protocols(ownerId)).where((d) => d.code == code).firstOrNull ??
+      DtcCatalog.lookup(code);
   Future<bool> saveReading(
     int ownerId,
     String vehicleId,
@@ -127,6 +148,7 @@ class TelemetryRepository implements TelemetryDataSource {
       vehicleId: vehicleId,
       codes: List.unmodifiable(normalized),
       timestamp: timestamp,
+      protocolDefinitions: await protocols(ownerId),
     );
     await store.put(
       ownerId,
@@ -159,13 +181,19 @@ class TelemetryRepository implements TelemetryDataSource {
     int ownerId,
     String vehicleId,
   ) async {
-    final values =
-        (await store.list(
-            ownerId,
-            'dtc',
-            vehicleId: vehicleId,
-          )).map(FaultSnapshot.fromMap).toList()
-          ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    final catalog = await protocols(ownerId);
+    final values = (await store.list(ownerId, 'dtc', vehicleId: vehicleId)).map(
+      (row) {
+        final fault = FaultSnapshot.fromMap(row);
+        return FaultSnapshot(
+          id: fault.id,
+          vehicleId: fault.vehicleId,
+          codes: fault.codes,
+          timestamp: fault.timestamp,
+          protocolDefinitions: catalog,
+        );
+      },
+    ).toList()..sort((a, b) => b.timestamp.compareTo(a.timestamp));
     return values;
   }
 

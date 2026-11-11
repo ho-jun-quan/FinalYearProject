@@ -15,23 +15,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final _passwordForm = GlobalKey<FormState>();
   late final TextEditingController _name;
   late final TextEditingController _email;
+  late final TextEditingController _phone;
   final _currentPassword = TextEditingController();
   final _newPassword = TextEditingController();
   final _confirmation = TextEditingController();
   bool _busy = false;
   String? _error;
 
+  bool get _remote => widget.app.auth is RemoteAccountRepository;
+
   @override
   void initState() {
     super.initState();
     _name = TextEditingController(text: widget.app.user?.name ?? '');
     _email = TextEditingController(text: widget.app.user?.email ?? '');
+    _phone = TextEditingController(text: widget.app.user?.phone ?? '');
   }
 
   @override
   void dispose() {
     _name.dispose();
     _email.dispose();
+    _phone.dispose();
     _currentPassword.dispose();
     _newPassword.dispose();
     _confirmation.dispose();
@@ -73,9 +78,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _saveProfile() async {
     if (!(_profileForm.currentState?.validate() ?? false)) return;
     await _run(() async {
-      await widget.app.auth.updateProfile(name: _name.text, email: _email.text);
+      final auth = widget.app.auth;
+      if (auth is RemoteContactProfile) {
+        await (auth as RemoteContactProfile).updateContactProfile(
+          name: _name.text,
+          email: _email.text,
+          phone: _phone.text,
+        );
+      } else {
+        await auth.updateProfile(name: _name.text, email: _email.text);
+      }
       await widget.app.refresh();
-      _notice('Profile updated on this device.');
+      _notice(_remote ? 'Profile updated.' : 'Profile updated on this device.');
     });
   }
 
@@ -90,7 +104,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _newPassword.clear();
       _confirmation.clear();
       _notice(
-        'Password changed. Previous remembered sessions have been revoked.',
+        _remote ? 'Password changed.' : 'Password changed. Previous remembered sessions have been revoked.',
       );
     });
   }
@@ -103,7 +117,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _deleteAccount() async {
     final password = await showDialog<String>(
       context: context,
-      builder: (_) => const _DeleteAccountDialog(),
+      builder: (_) => _DeleteAccountDialog(remote: _remote),
     );
     if (password == null || !mounted) return;
     await _run(() async {
@@ -172,8 +186,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ],
                 Text('Account details', style: theme.textTheme.titleLarge),
                 const SizedBox(height: 8),
-                const Text(
-                  'Your account is stored locally on this device. Email changes do not send a verification message.',
+                Text(
+                  _remote
+                      ? 'Your account profile is saved online. An internet connection is required to save changes.'
+                      : 'Your account is stored locally on this device. Email changes do not send a verification message.',
                 ),
                 const SizedBox(height: 20),
                 Form(
@@ -206,6 +222,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         validator: AuthValidation.email,
                       ),
                       const SizedBox(height: 16),
+                      if (widget.app.auth is RemoteContactProfile) ...[
+                        TextFormField(
+                          controller: _phone,
+                          enabled: !_busy,
+                          keyboardType: TextInputType.phone,
+                          decoration: const InputDecoration(
+                            labelText: 'Phone (optional)',
+                            border: OutlineInputBorder(),
+                          ),
+                          validator: (value) =>
+                              value != null && value.length > 40
+                              ? 'Enter a phone number of at most 40 characters.'
+                              : null,
+                        ),
+                        const SizedBox(height: 16),
+                      ],
                       FilledButton.icon(
                         onPressed: _busy ? null : _saveProfile,
                         icon: const Icon(Icons.save_outlined),
@@ -278,13 +310,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     foregroundColor: theme.colorScheme.error,
                   ),
                   icon: const Icon(Icons.delete_forever_outlined),
-                  label: const Text('Delete local account'),
+                  label: Text(
+                    _remote ? 'Delete account' : 'Delete local account',
+                  ),
                 ),
                 const SizedBox(height: 16),
-                const Text(
-                  'Email verification and password recovery are unavailable until a real email service is configured.',
-                  textAlign: TextAlign.center,
-                ),
+                if (!_remote)
+                  const Text(
+                    'Email verification and password recovery are unavailable until a real email service is configured.',
+                    textAlign: TextAlign.center,
+                  ),
               ],
             ),
           ),
@@ -295,7 +330,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
 }
 
 class _DeleteAccountDialog extends StatefulWidget {
-  const _DeleteAccountDialog();
+  const _DeleteAccountDialog({required this.remote});
+  final bool remote;
   @override
   State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
 }
@@ -312,7 +348,7 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Delete local account?'),
+    title: Text(widget.remote ? 'Delete account?' : 'Delete local account?'),
     content: SingleChildScrollView(
       child: Form(
         key: _form,
@@ -320,8 +356,10 @@ class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              'This permanently deletes this account and its vehicles, service history, diagnostic history, bookings and preferences from this device. Other accounts are not affected.',
+            Text(
+              widget.remote
+                  ? 'This permanently deletes your online account and profile. This account\'s vehicles, service history, diagnostic history, booking drafts and preferences on this device will also be deleted. Other accounts are not affected.'
+                  : 'This permanently deletes this account and its vehicles, service history, diagnostic history, bookings and preferences from this device. Other accounts are not affected.',
             ),
             const SizedBox(height: 16),
             TextFormField(

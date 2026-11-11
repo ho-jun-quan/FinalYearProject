@@ -29,7 +29,7 @@ class MemoryRecordStore implements RecordStore {
     String? vehicleId,
   }) async {
     await remove(ownerId, kind, id);
-    _records.add(_StoredRecord(ownerId, kind, id, vehicleId, _clone(data)));
+    _records.add(_StoredRecord(ownerId, kind, id, vehicleId, _clone({...data, 'id': id})));
   }
 
   @override

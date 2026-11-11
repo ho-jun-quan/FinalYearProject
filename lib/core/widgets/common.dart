@@ -52,8 +52,10 @@ class SectionTitle extends StatelessWidget {
   );
 }
 
-String dateText(DateTime value) =>
-    '${value.year}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')} ${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
+String dateText(DateTime value) {
+  final local = value.toLocal();
+  return '${local.year}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')} ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+}
 
 Future<bool> confirmAction(
   BuildContext context,
@@ -111,17 +113,20 @@ class FormFieldInput extends StatelessWidget {
     this.secret = false,
     this.number = false,
     this.lines = 1,
+    this.onChanged,
   });
   final TextEditingController controller;
   final String label;
   final String? Function(String?)? validator;
   final bool secret, number;
   final int lines;
+  final ValueChanged<String>? onChanged;
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.only(bottom: 16),
     child: TextFormField(
       controller: controller,
+      onChanged: onChanged,
       decoration: InputDecoration(
         labelText: label,
         border: const OutlineInputBorder(),

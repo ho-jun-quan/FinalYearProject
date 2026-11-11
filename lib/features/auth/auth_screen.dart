@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/app_controller.dart';
 import 'auth_repository.dart';
+import 'password_recovery_screen.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key, required this.app});
@@ -22,6 +23,8 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _busy = false;
   String? _error;
   String? _status;
+
+  bool get _remote => widget.app.auth is RemoteAccountRepository;
 
   @override
   void dispose() {
@@ -52,7 +55,7 @@ class _AuthScreenState extends State<AuthScreen> {
           _registration = false;
           _password.clear();
           _confirm.clear();
-          _status = 'Account created on this device. Sign in to continue. No verification email was sent.';
+          _status = _remote ? 'Account created. Sign in to continue.' : 'Account created on this device. Sign in to continue. No verification email was sent.';
         });
       } else {
         await widget.app.auth.login(
@@ -88,6 +91,29 @@ class _AuthScreenState extends State<AuthScreen> {
       _confirm.clear();
     });
     _form.currentState?.reset();
+  }
+
+  Future<void> _recoverPassword() async {
+    final auth = widget.app.auth;
+    if (auth is! RemoteAccountRepository) {
+      await _recoveryInformation();
+      return;
+    }
+    final reset = await Navigator.of(context).push<bool>(
+      MaterialPageRoute<bool>(
+        builder: (_) => PasswordRecoveryScreen(
+          auth: auth as RemoteAccountRepository,
+          initialEmail: _email.text,
+        ),
+      ),
+    );
+    if (reset == true && mounted) {
+      setState(() {
+        _password.clear();
+        _error = null;
+        _status = 'Password reset. Sign in with your new password.';
+      });
+    }
   }
 
   Future<void> _recoveryInformation() => showDialog<void>(
@@ -142,7 +168,9 @@ class _AuthScreenState extends State<AuthScreen> {
                       const SizedBox(height: 6),
                       Text(
                         _registration
-                            ? 'Create your local account'
+                            ? _remote
+                                  ? 'Create your account'
+                                  : 'Create your local account'
                             : 'Welcome back',
                         textAlign: TextAlign.center,
                         style: theme.textTheme.titleMedium,
@@ -274,7 +302,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         Align(
                           alignment: Alignment.centerRight,
                           child: TextButton(
-                            onPressed: _busy ? null : _recoveryInformation,
+                            onPressed: _busy ? null : _recoverPassword,
                             child: const Text('Forgot password?'),
                           ),
                         ),
@@ -307,8 +335,10 @@ class _AuthScreenState extends State<AuthScreen> {
                         ),
                       ),
                       const SizedBox(height: 20),
-                      const _AuthNotice(
-                        message: 'Local accounts work online and offline. Email verification and recovery are not available. Your local bookings are not automatically sent to workshops.',
+                      _AuthNotice(
+                        message: _remote
+                            ? 'Account sign-in and recovery require an internet connection. Select Remember me when signing in to reopen your saved account offline for up to 30 days if the internet or account service is unavailable. Vehicle records and booking drafts remain available on this device; sending bookings requires a connection.'
+                            : 'Local accounts work online and offline. Email verification and recovery are not available. Your local bookings are not automatically sent to workshops.',
                         error: false,
                       ),
                     ],

@@ -1,0 +1,25 @@
+{
+  "version": "demo-ford-crosschecked-2026-11-02",
+  "scope": "Three generic code meanings crosschecked against public Ford OBD documents. Not a complete SAE database. Does not prescribe severity or identify failed parts.",
+  "production_requirement": "Replace or extend with a licensed, versioned SAE J2012-DA/OEM reference; record reviewer, edition, vehicle coverage and redistribution rights. Do not mark unverified mappings verified.",
+  "entries": {
+    "P0300": {
+      "meaning": "Random or multiple cylinder misfire detected",
+      "source": "https://www.fordservicecontent.com/ford_content/catalog/motorcraft/DOBDSM702.pdf",
+      "source_locator": "Misfire monitor; P0300",
+      "verified": true
+    },
+    "P0301": {
+      "meaning": "Cylinder 1 misfire detected",
+      "source": "https://www.fordservicecontent.com/ford_content/catalog/motorcraft/DOBDSM702.pdf",
+      "source_locator": "Misfire monitor; P0301",
+      "verified": true
+    },
+    "P0420": {
+      "meaning": "Catalyst system efficiency below threshold, bank 1",
+      "source": "https://www.fordservicecontent.com/ford_content/catalog/motorcraft/OBDSM1900.pdf",
+      "source_locator": "Catalyst monitor; P0420",
+      "verified": true
+    }
+  }
+}

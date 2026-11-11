@@ -34,8 +34,10 @@ class ObdSession {
   // communication can fail later without rewriting what was already observed.
   bool ecuEvidenceObserved = false;
   PidSupport rpmSupport = PidSupport.unknown;
+  PidSupport speedSupport = PidSupport.unknown;
   PidSupport fuelSupport = PidSupport.unknown;
   bool get rpmSupported => rpmSupport == PidSupport.supported;
+  bool get speedSupported => speedSupport == PidSupport.supported;
   bool get fuelSupported => fuelSupport == PidSupport.supported;
   ObdFailure? fuelSupportError;
   bool can = false;
@@ -109,11 +111,36 @@ class ObdSession {
     await refreshMetadata();
   }
 
+  /// Initialize the standard read-only session using one explicit ELM protocol
+  /// attempt. Protocol 0 asks the adapter to search automatically.
+  Future<void> initializeWithProtocol(int protocol) async {
+    if (protocol < 0 || protocol > 9) {
+      throw const ObdFailure(
+        'Only ELM standard OBD protocol numbers 0 through 9 are available.',
+        reason: ObdFailureReason.protocolUnsupported,
+      );
+    }
+    await initializeAdapter();
+    try {
+      await discoverEcu(protocol: protocol);
+    } catch (_) {
+      if (channel.valid) {
+        try {
+          await refreshMetadata();
+        } on ObdFailure {
+          // Preserve the first protocol-attempt failure.
+        }
+      }
+      rethrow;
+    }
+    await refreshMetadata();
+  }
+
   Future<void> initializeAdapter() async {
     _adapterInitialized = false;
     elmVerified = ecuVerified = false;
     ecuEvidenceObserved = false;
-    rpmSupport = fuelSupport = PidSupport.unknown;
+    rpmSupport = speedSupport = fuelSupport = PidSupport.unknown;
     fuelSupportError = null;
     _dtcAvailable = false;
     dtcLimitation = null;
@@ -162,9 +189,9 @@ class ObdSession {
         stage: ObdStage.ecuDiscovery,
       );
     }
-    if (protocol != 0 && protocol != 5) {
+    if (protocol < 0 || protocol > 9) {
       throw const ObdFailure(
-        'Only generic automatic discovery and the selected KWP fast-init trial are enabled.',
+        'Only ELM standard OBD protocol numbers 0 through 9 are available.',
         reason: ObdFailureReason.protocolUnsupported,
         stage: ObdStage.ecuDiscovery,
       );
@@ -172,7 +199,7 @@ class ObdSession {
     // Verification belongs to this probe. A failed distinct trial cannot keep
     // a stale successful status from an earlier profile.
     ecuVerified = false;
-    rpmSupport = fuelSupport = PidSupport.unknown;
+    rpmSupport = speedSupport = fuelSupport = PidSupport.unknown;
     fuelSupportError = null;
     _dtcAvailable = false;
     vehicleProtocol = '';
@@ -224,6 +251,9 @@ class ObdSession {
       );
     }
     rpmSupport = ObdParser.supported(support, 0, 0x0c)
+        ? PidSupport.supported
+        : PidSupport.unsupported;
+    speedSupport = ObdParser.supported(support, 0, 0x0d)
         ? PidSupport.supported
         : PidSupport.unsupported;
     if (!ObdParser.supported(support, 0, 0x20)) {
@@ -293,6 +323,8 @@ class ObdSession {
 
   Future<ObdReading> readRpm() =>
       _read('010C', 'rpm', rpmSupport, ObdParser.rpm);
+  Future<ObdReading> readSpeed() =>
+      _read('010D', 'km/h', speedSupport, ObdParser.speed);
   Future<ObdReading> readFuel() =>
       _read('012F', '%', fuelSupport, ObdParser.fuel);
   Future<ObdReading> _read(

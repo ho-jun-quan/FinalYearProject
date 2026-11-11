@@ -5,6 +5,7 @@ import '../../app/app_controller.dart';
 import '../../core/widgets/common.dart';
 import '../vehicles/vehicles.dart';
 import 'bookings.dart';
+import 'portal_booking_form.dart';
 
 String _transportLabel(TransportMethod method) => switch (method) {
   TransportMethod.flatbed => 'Flatbed truck',
@@ -31,6 +32,7 @@ class BookingListScreen extends StatefulWidget {
 
 class _BookingListScreenState extends State<BookingListScreen> {
   late Future<List<Booking>> _future;
+  String? _syncError;
   @override
   void initState() {
     super.initState();
@@ -39,10 +41,24 @@ class _BookingListScreenState extends State<BookingListScreen> {
 
   Future<List<Booking>> _read() async {
     final vehicle = widget.app.selectedVehicle;
-    if (vehicle == null) return [];
+    if (vehicle == null && widget.app.bookings is! PortalBookingRepository) {
+      return [];
+    }
+    final repo = widget.app.bookings;
+    if (repo is PortalBookingRepository) {
+      try {
+        await (repo as PortalBookingRepository).refreshBookings(
+          widget.app.ownerId,
+        );
+        _syncError = null;
+      } catch (e) {
+        _syncError =
+            'Unable to refresh workshop status. Showing saved records. $e';
+      }
+    }
     return (await widget.app.bookings.list(
       widget.app.ownerId,
-      vehicleId: vehicle.id,
+      vehicleId: repo is PortalBookingRepository ? null : vehicle?.id,
     )).where((booking) => booking.emergency == widget.emergency).toList();
   }
 
@@ -125,7 +141,7 @@ class _BookingListScreenState extends State<BookingListScreen> {
                 widget.emergency ? 'Emergency draft' : 'Book service',
               ),
             ),
-      body: vehicle == null
+      body: vehicle == null && widget.app.bookings is! PortalBookingRepository
           ? const ContentList(
               children: [
                 MessageCard(
@@ -174,13 +190,18 @@ class _BookingListScreenState extends State<BookingListScreen> {
                   child: ContentList(
                     children: [
                       Text(
-                        vehicle.displayName,
+                        widget.app.bookings is PortalBookingRepository
+                            ? 'Appointments for all your vehicles'
+                            : vehicle!.displayName,
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
-                      const MessageCard(
-                        _localBookingNotice,
+                      MessageCard(
+                        widget.app.bookings is PortalBookingRepository
+                            ? 'Saved drafts stay on this device until submitted. Refresh to retrieve workshop responses.'
+                            : _localBookingNotice,
                         icon: Icons.cloud_off_outlined,
                       ),
+                      if (_syncError != null) MessageCard(_syncError!),
                       if (widget.emergency)
                         const MessageCard(
                           'For urgent danger, use your local emergency number or contact roadside assistance directly. '
@@ -234,6 +255,20 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   }
 
   Future<void> _edit() async {
+    if (_booking.vehicleId != widget.app.selectedVehicle?.id) {
+      final match = widget.app.vehicleList
+          .where((v) => v.id == _booking.vehicleId)
+          .firstOrNull;
+      if (match == null) {
+        showError(
+          context,
+          'Add this vehicle in Settings before changing its appointment.',
+        );
+        return;
+      }
+      await widget.app.selectVehicle(match.id);
+      if (!mounted) return;
+    }
     await Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => BookingFormScreen(
@@ -249,8 +284,10 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   Future<void> _cancel() async {
     if (!await confirmAction(
       context,
-      'Cancel local draft?',
-      'Cancel this draft on this device? It has not been sent to a workshop or dispatcher.',
+      _booking.localOnly ? 'Cancel local draft?' : 'Cancel appointment?',
+      _booking.localOnly
+          ? 'Cancel this draft on this device? It has not been sent to a workshop or dispatcher.'
+          : 'Cancel this request and notify the workshop? Cancellation is confirmed only after the server responds.',
     )) {
       return;
     }
@@ -275,7 +312,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          item.emergency ? 'Emergency draft details' : 'Appointment details',
+          item.emergency ? 'Emergency request details' : 'Appointment details',
         ),
       ),
       body: ContentList(
@@ -284,22 +321,54 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             item.statusLabel,
             style: Theme.of(context).textTheme.headlineSmall,
           ),
-          const MessageCard(
-            _localBookingNotice,
+          MessageCard(
+            item.submissionPending
+                ? 'The server response is not confirmed. Retry the saved request; it will use the same request identifier.'
+                : item.localOnly
+                ? _localBookingNotice
+                : 'Received by the workshop portal. Status below reflects the last successful refresh.',
             icon: Icons.cloud_off_outlined,
           ),
           const SectionTitle('Request'),
           _line('Workshop', item.workshopName),
+          if (item.emergency && !item.localOnly)
+            _line('Recipient workshops', item.dispatchRecipientCount),
           _line('Service', item.serviceType),
           _line('Scheduled', dateText(item.scheduledAt)),
           _line('Created', dateText(item.createdAt)),
           _line('Notes', item.notes.isEmpty ? 'None' : item.notes),
+          if (item.assignedMechanic != null)
+            _line('Assigned mechanic', item.assignedMechanic),
+          if (item.serviceChecklist case final checklist?) ...[
+            const SectionTitle('Workshop service progress'),
+            _line(
+              'Checklist',
+              checklist['completed'] == true ? 'Completed' : 'In progress',
+            ),
+            for (final task
+                in (checklist['tasks'] as List? ?? []).whereType<Map>())
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(
+                  task['status'] == 'Completed'
+                      ? Icons.check_circle_outline
+                      : task['status'] == 'Missing Parts'
+                      ? Icons.pause_circle_outline
+                      : Icons.pending_outlined,
+                ),
+                title: Text('${task['description']}'),
+                subtitle: Text('${task['status']}'),
+              ),
+          ],
           if (item.emergency) ...[
+            if (item.emergencyStatus != null)
+              _line('Emergency status', item.emergencyStatus),
+            if (item.bayNumber != null) _line('Workshop bay', item.bayNumber),
             _line(
               'Workshop preference',
               item.workshopMode == WorkshopMode.nearby
-                  ? 'Nearby (portal required)'
-                  : 'Selected manually',
+                  ? 'Nearby broadcast'
+                  : 'Selected workshop',
             ),
             _line('Transport preference', _transportLabel(item.transport)),
             _line(
@@ -328,10 +397,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             'Vehicle',
             '${vehicle['make'] ?? ''} ${vehicle['model'] ?? ''} (${vehicle['year'] ?? ''})',
           ),
-          _line(
-            'Manual odometer',
-            '${vehicle['mileage'] ?? 'Not recorded'} km',
-          ),
+          _line('Odometer (km)', '${vehicle['mileage'] ?? 'Not recorded'} km'),
           const SectionTitle('Attached diagnostic snapshot'),
           _line(
             'DTCs',
@@ -352,14 +418,36 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                 ),
               ),
           const SizedBox(height: 16),
-          if (item.editable) ...[
+          if (item.submissionPending &&
+              widget.app.bookings is PortalBookingRepository)
             AsyncAction(
-              label: 'Edit draft',
+              label: 'Retry pending request',
+              action: () async {
+                final ack =
+                    await (widget.app.bookings as PortalBookingRepository)
+                        .retryPending(widget.app.ownerId, item);
+                if (mounted) setState(() => _booking = ack);
+              },
+            ),
+          if (widget.app.bookings is PortalBookingRepository)
+            AsyncAction(
+              label: 'Refresh workshop status',
+              action: () async {
+                await (widget.app.bookings as PortalBookingRepository)
+                    .refreshBookings(widget.app.ownerId);
+                await _reload();
+              },
+            ),
+          if (item.editable || item.modifiable) ...[
+            AsyncAction(
+              label: item.localOnly ? 'Edit draft' : 'Change appointment',
               icon: Icons.edit_outlined,
               action: _edit,
             ),
+          ],
+          if (item.cancellable) ...[
             AsyncAction(
-              label: 'Cancel draft',
+              label: item.localOnly ? 'Cancel draft' : 'Cancel appointment',
               icon: Icons.cancel_outlined,
               action: _cancel,
             ),
@@ -615,6 +703,14 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
   @override
   Widget build(BuildContext context) {
     final vehicle = _vehicle;
+    if (widget.app.bookings is PortalBookingRepository) {
+      return PortalBookingForm(
+        app: widget.app,
+        booking: widget.booking,
+        emergency: widget.emergency,
+        triggeredByFault: widget.triggeredByFault,
+      );
+    }
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -649,7 +745,9 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                     vehicle.displayName,
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
-                  Text('Manual odometer: ${vehicle.mileage} km'),
+                  Text(
+                    'Odometer: ${vehicle.estimatedOdometerKm.toStringAsFixed(1)} km (${vehicle.mileageEstimated ? 'estimated' : 'manual'})',
+                  ),
                   const SizedBox(height: 16),
                   FormFieldInput(
                     _service,

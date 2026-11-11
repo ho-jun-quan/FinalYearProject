@@ -3,6 +3,7 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../features/auth/auth_screen.dart';
 import '../features/bookings/booking_screens.dart';
+import '../features/bookings/bookings.dart';
 import '../features/customer/customer_shell.dart';
 import 'app_controller.dart';
 
@@ -16,15 +17,26 @@ class CarCareApp extends StatefulWidget {
 class _CarCareAppState extends State<CarCareApp> {
   final navigator = GlobalKey<NavigatorState>();
   bool _criticalPromptShown = false;
+  int? _lastOwnerId;
   AppController get controller => widget.controller;
   @override
   void initState() {
     super.initState();
+    _lastOwnerId = controller.user?.id;
     controller.addListener(_checkCriticalFault);
     _checkCriticalFault();
   }
 
   void _checkCriticalFault() {
+    final ownerId = controller.user?.id;
+    if (_lastOwnerId != null && ownerId != _lastOwnerId) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          navigator.currentState?.popUntil((route) => route.isFirst);
+        }
+      });
+    }
+    _lastOwnerId = ownerId;
     if (!controller.diagnostics.severeFault) {
       _criticalPromptShown = false;
       return;
@@ -50,9 +62,11 @@ class _CarCareAppState extends State<CarCareApp> {
               size: 44,
             ),
             title: const Text('Severe vehicle fault reported'),
-            content: const SingleChildScrollView(
+            content: SingleChildScrollView(
               child: Text(
-                'Stop the vehicle when it is safe to do so. The ECU has reported a severe fault. Would you like to prepare an emergency service request? Dispatch requires a connected backend.',
+                controller.bookings is PortalBookingRepository
+                    ? 'Stop the vehicle when it is safe to do so. Would you like to request emergency workshop assistance? Review the details before sending.'
+                    : 'Stop the vehicle when it is safe to do so. The ECU has reported a severe fault. Would you like to prepare an emergency service request? Dispatch requires a connected backend.',
               ),
             ),
             actions: [

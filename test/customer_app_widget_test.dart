@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:carcare_mobileapp/app/app_controller.dart';
 import 'package:carcare_mobileapp/app/carcare_app.dart';
 import 'package:carcare_mobileapp/core/connectivity/internet_monitor.dart';
 import 'package:carcare_mobileapp/core/notifications/notification_gateway.dart';
 import 'package:carcare_mobileapp/core/storage/local_database.dart';
 import 'package:carcare_mobileapp/features/auth/auth_repository.dart';
+import 'package:carcare_mobileapp/features/auth/profile_screen.dart';
 import 'package:carcare_mobileapp/features/diagnostics/diagnostics_monitor.dart';
 import 'package:carcare_mobileapp/features/diagnostics/telemetry_repository.dart';
 import 'package:carcare_mobileapp/features/maintenance/maintenance.dart';
@@ -65,6 +68,38 @@ class _TestAuth implements AuthRepository {
   @override
   Future<void> deleteAccount(String password) async {
     currentUser = null;
+  }
+}
+
+class _TestRemoteAuth extends _TestAuth implements RemoteAccountRepository {
+  @override
+  bool get isRemote => true;
+  @override
+  Future<void> requestPasswordRecovery(String email) async {}
+  @override
+  Future<void> resetPasswordWithCode({
+    required String email,
+    required String token,
+    required String newPassword,
+  }) async {}
+}
+
+class _SessionAwareRemoteAuth extends _TestRemoteAuth
+    implements AccountSessionLifecycle {
+  final _events = StreamController<void>.broadcast();
+  Future<void>? _settled;
+  @override
+  Stream<void> get onSessionInvalidated => _events.stream;
+  @override
+  Future<void> get settledFuture => _settled ?? Future<void>.value();
+  void expire() {
+    currentUser = null;
+    _events.add(null);
+  }
+
+  @override
+  void dispose() {
+    _settled ??= _events.close();
   }
 }
 
@@ -148,6 +183,61 @@ const _secondVehicle = Vehicle(
 
 void main() {
   sqfliteFfiInit();
+
+  _widgetTest(
+    'expired cloud sessions close pushed account routes and clear vehicle state',
+    (tester) async {
+      _viewport(tester, const Size(412, 915));
+      final auth = _SessionAwareRemoteAuth()..currentUser = _account;
+      final app = _controller(auth);
+      await app.vehicles.save(_account.id, _vehicle);
+      await app.refresh();
+      await tester.pumpWidget(CarCareApp(controller: app));
+      await tester.pumpAndSettle();
+      final navigator = tester.state<NavigatorState>(
+        find.byType(Navigator).first,
+      );
+      unawaited(
+        navigator.push<void>(
+          MaterialPageRoute(builder: (_) => ProfileScreen(app: app)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('My profile'), findsOneWidget);
+      auth.expire();
+      await tester.pumpAndSettle();
+      expect(find.text('My profile'), findsNothing);
+      expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
+      expect(app.vehicleList, isEmpty);
+      expect(app.selectedVehicle, isNull);
+      expect(app.diagnostics.boundOwnerId, isNull);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  _widgetTest('cloud login opens real recovery without offering activation', (
+    tester,
+  ) async {
+    _viewport(tester, const Size(412, 915));
+    final auth = _TestRemoteAuth();
+    final app = _controller(auth);
+    await tester.pumpWidget(CarCareApp(controller: app));
+    expect(
+      find.textContaining('Local accounts work online and offline.'),
+      findsNothing,
+    );
+    await tester.ensureVisible(find.text('Forgot password?'));
+    await tester.tap(find.text('Forgot password?'));
+    await tester.pumpAndSettle();
+    expect(find.text('Recover your account'), findsOneWidget);
+    expect(find.text('Password recovery unavailable'), findsNothing);
+    expect(auth.currentUser, isNull);
+    expect(auth.logins, 0);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   _widgetTest(
     'login offers Remember Me and explicitly unavailable local recovery',
@@ -287,7 +377,7 @@ void main() {
         findsOneWidget,
       );
       expect(
-        find.text('AI model not configured · Task 4 integration'),
+        find.text('Offline recorded RPM explanations · limited scope'),
         findsOneWidget,
       );
       await tester.tap(find.text('Service Intervals'));

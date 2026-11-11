@@ -9,10 +9,12 @@ class VehicleProtocolSelector extends StatefulWidget {
     super.key,
     required this.options,
     this.selectedId,
+    this.showAllObdProtocols = false,
   });
 
   final List<VehicleProtocolOption> options;
   final String? selectedId;
+  final bool showAllObdProtocols;
 
   @override
   State<VehicleProtocolSelector> createState() =>
@@ -190,6 +192,8 @@ class _VehicleProtocolSelectorState extends State<VehicleProtocolSelector>
               option.brand == _brand &&
               (_brand != 'Toyota' ||
                   option.isObdProtocol == _showObdProtocols) &&
+              (!_showObdProtocols || widget.showAllObdProtocols ||
+                  option.elmProtocolNumber == 4) &&
               words.every(
                 (word) =>
                     option.name.toLowerCase().contains(word) ||
@@ -197,6 +201,13 @@ class _VehicleProtocolSelectorState extends State<VehicleProtocolSelector>
               ),
         )
         .toList();
+    if (_showObdProtocols) {
+      options.sort(
+        (a, b) => (a.elmProtocolNumber ?? 10).compareTo(
+          b.elmProtocolNumber ?? 10,
+        ),
+      );
+    }
     final count = profiles ? options.length : brands.length;
     return PopScope<VehicleProtocolOption>(
       canPop: !profiles || _applying,

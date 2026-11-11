@@ -197,7 +197,7 @@ class KWP2000ECUService extends ObdSession {
 
   void _resetEvidence() {
     elmVerified = ecuVerified = ecuEvidenceObserved = false;
-    rpmSupport = fuelSupport = PidSupport.unknown;
+    rpmSupport = speedSupport = fuelSupport = PidSupport.unknown;
     fuelSupportError = null;
     _legacyDtcAvailable = false;
     dtcLimitation = null;
@@ -297,6 +297,9 @@ class KWP2000ECUService extends ObdSession {
     rpmSupport = ObdParser.supported(support, 0, 0x0c)
         ? PidSupport.supported
         : PidSupport.unsupported;
+    speedSupport = ObdParser.supported(support, 0, 0x0d)
+        ? PidSupport.supported
+        : PidSupport.unsupported;
     await _parsed('ATDPN', ObdStage.protocolIdentification, (response) {
       ObdParser.checkErrors(response, command: 'ATDPN');
       final number = ObdParser.lines(response, 'ATDPN').join().trim();
@@ -345,13 +348,17 @@ class KWP2000ECUService extends ObdSession {
     final payload = _generic ? response : _payload(response, command);
     return switch (pid) {
       0x0c => ObdParser.rpm(payload),
+      0x0d => ObdParser.speed(payload),
       0x2f => ObdParser.fuel(payload),
-      _ => throw ArgumentError.value(pid, 'pid', 'Supported PIDs: 0C, 2F'),
+      _ => throw ArgumentError.value(pid, 'pid', 'Supported PIDs: 0C, 0D, 2F'),
     };
   }
 
   @override
   Future<ObdReading> readRpm() => _readPid(0x0c, 'rpm', rpmSupport);
+
+  @override
+  Future<ObdReading> readSpeed() => _readPid(0x0d, 'km/h', speedSupport);
 
   @override
   Future<ObdReading> readFuel() => _readPid(0x2f, '%', fuelSupport);

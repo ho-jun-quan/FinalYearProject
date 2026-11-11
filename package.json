@@ -1,0 +1,12 @@
+{
+  "scripts": {
+    "supabase:start": "node tool/start_supabase.cjs",
+    "supabase:runtime:plan": "node tool/configure_local_supabase.cjs --plan",
+    "supabase:auth:inspect": "node tool/configure_hosted_auth.cjs inspect",
+    "supabase:test:auth:local": "node tool/test_supabase_auth_live.cjs --target local",
+    "supabase:test:data:local": "node tool/test_supabase_data_live.cjs --target local"
+  },
+  "devDependencies": {
+    "supabase": "^3.0.0"
+  }
+}

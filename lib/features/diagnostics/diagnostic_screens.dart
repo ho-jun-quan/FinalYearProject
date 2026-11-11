@@ -92,9 +92,9 @@ class _DiagnosticScreenState extends State<DiagnosticScreen> {
               TextButton(
                 onPressed: () async {
                   await monitor.disconnect();
-                  await app.vehicles.save(
-                    app.ownerId,
+                  await app.saveVehicle(
                     vehicle.copyWith(clearScanner: true),
+                    resumeMonitoring: false,
                   );
                   await app.refresh();
                 },
@@ -113,12 +113,12 @@ class _DiagnosticScreenState extends State<DiagnosticScreen> {
                       ? null
                       : () async {
                           try {
-                            await app.vehicles.save(
-                              app.ownerId,
+                            await app.saveVehicle(
                               vehicle.copyWith(
                                 scannerAddress: device.address,
                                 scannerName: device.name,
                               ),
+                              resumeMonitoring: false,
                             );
                             await app.refresh();
                             await monitor.connectDevice(device);
@@ -156,9 +156,9 @@ class _DiagnosticScreenState extends State<DiagnosticScreen> {
                               'The selected vehicle changed. Reopen scanner settings.',
                             );
                           }
-                          await app.vehicles.save(
-                            app.ownerId,
+                          await app.saveVehicle(
                             selected.copyWith(protocolId: option.id),
+                            resumeMonitoring: false,
                           );
                           await controller.selectProtocolOption(
                             option,
@@ -205,17 +205,26 @@ class _DiagnosticScreenState extends State<DiagnosticScreen> {
               controller.fuel,
               connected: controller.ready,
             ),
+            _ReadingTile(
+              'Vehicle speed',
+              controller.speed,
+              connected: controller.ready,
+            ),
+            Text(
+              'Odometer: ${app.selectedVehicle!.estimatedOdometerKm.toStringAsFixed(1)} km (${app.selectedVehicle!.mileageEstimated ? 'estimated from speed' : 'manual reading'})',
+            ),
             const MessageCard(
-              'Odometer telemetry is not supported by the current verified service. Update mileage manually; distance since fault clearance is not an odometer.',
+              'When an ECU odometer is unavailable, CarCare estimates distance from fresh ECU speed readings while monitoring. Travel during a disconnection is not counted. Correct the estimate from your dashboard as needed.',
             ),
             OutlinedButton(
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute<void>(
-                  builder: (_) => VehicleFormScreen(app: app, vehicle: vehicle),
+                  builder: (_) =>
+                      OdometerCorrectionScreen(app: app, vehicle: vehicle),
                 ),
               ),
-              child: const Text('Update manual mileage'),
+              child: const Text('Correct odometer'),
             ),
             const SectionTitle('Diagnostic trouble codes'),
             Text(
@@ -331,16 +340,28 @@ class _DiagnosticScreenState extends State<DiagnosticScreen> {
         'No DTCs reported by this successful scan. This is not a guarantee of mechanical health.',
       ),
     for (final code in codes)
-      Card(
-        child: ListTile(
-          leading: Icon(
-            DtcCatalog.lookup(code).severe
-                ? Icons.warning_amber
-                : Icons.info_outline,
-          ),
-          title: Text('$code · ${DtcCatalog.lookup(code).description}'),
-          subtitle: Text(DtcCatalog.lookup(code).advice),
-        ),
+      FutureBuilder<DtcDefinition>(
+        future: widget.app.telemetry.definition(widget.app.ownerId, code),
+        builder: (context, snapshot) {
+          final definition = snapshot.data ?? DtcCatalog.lookup(code);
+          return Card(
+            child: ListTile(
+              leading: Icon(
+                definition.severe ? Icons.warning_amber : Icons.info_outline,
+              ),
+              title: Text('$code · ${definition.description}'),
+              subtitle: Text(
+                [
+                  definition.advice,
+                  if (definition.systemCategory != null)
+                    'System: ${definition.systemCategory}',
+                  if (definition.defaultTasks.isNotEmpty)
+                    'Workshop checks: ${definition.defaultTasks.join('; ')}',
+                ].join('\n'),
+              ),
+            ),
+          );
+        },
       ),
   ];
 }

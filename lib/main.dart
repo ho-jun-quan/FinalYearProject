@@ -17,15 +17,22 @@ class CarCareBootstrap extends StatefulWidget {
 }
 
 class _CarCareBootstrapState extends State<CarCareBootstrap> {
-  late final AppController app = AppController.local();
-  late Future<void> startup = app.initialize();
+  AppController? app;
+  late Future<AppController> startup = _start();
+
+  Future<AppController> _start() async {
+    final controller = app ??= AppController.supabase();
+    await controller.initialize();
+    return controller;
+  }
+
   @override
-  Widget build(BuildContext context) => FutureBuilder<void>(
+  Widget build(BuildContext context) => FutureBuilder<AppController>(
     future: startup,
     builder: (context, snapshot) {
       if (snapshot.connectionState == ConnectionState.done &&
           !snapshot.hasError) {
-        return CarCareApp(controller: app);
+        return CarCareApp(controller: snapshot.data!);
       }
       return MaterialApp(
         theme: ThemeData(useMaterial3: true, colorSchemeSeed: Colors.red),
@@ -35,16 +42,15 @@ class _CarCareBootstrapState extends State<CarCareBootstrap> {
               padding: const EdgeInsets.all(24),
               child: snapshot.hasError
                   ? Column(
-                      mainAxisSize: MainAxisSize.min,
+mainAxisSize: MainAxisSize.min,
                       children: [
                         const Text(
-                          'CarCare could not open local storage. Your data has not been reset.',
+                          'CarCare could not start. Check the account configuration, connection and local storage, then retry. Your local data has not been reset.',
                         ),
                         const SizedBox(height: 12),
                         Text('${snapshot.error}'),
                         FilledButton(
-                          onPressed: () =>
-                              setState(() => startup = app.initialize()),
+                          onPressed: () => setState(() => startup = _start()),
                           child: const Text('Retry'),
                         ),
                       ],
@@ -58,7 +64,7 @@ class _CarCareBootstrapState extends State<CarCareBootstrap> {
   );
   @override
   void dispose() {
-    app.dispose();
+    app?.dispose();
     super.dispose();
   }
 }

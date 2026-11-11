@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app/app_controller.dart';
 import '../../core/widgets/common.dart';
 import '../bookings/booking_screens.dart';
+import '../vehicles/vehicle_screens.dart';
 import 'maintenance.dart';
 
 class MaintenanceView extends StatelessWidget {
@@ -23,7 +24,21 @@ class MaintenanceView extends StatelessWidget {
     return ContentList(
       children: [
         const SectionTitle('Service Intervals'),
-        Text('${vehicle.plate} · ${vehicle.mileage} km (manual odometer)'),
+        Text(
+          '${vehicle.plate} · ${vehicle.estimatedOdometerKm.toStringAsFixed(1)} km '
+          '(${vehicle.mileageEstimated ? 'estimated from speed' : 'manual odometer'})',
+        ),
+        OutlinedButton.icon(
+          onPressed: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+              builder: (_) =>
+                  OdometerCorrectionScreen(app: app, vehicle: vehicle),
+            ),
+          ),
+          icon: const Icon(Icons.edit),
+          label: const Text('Correct odometer'),
+        ),
         if (app.intervals.isEmpty)
           const MessageCard(
             'No intervals configured. Add engine oil, ATF oil, power steering fluid or inspections using your manufacturer’s recommended schedule.',
@@ -95,6 +110,14 @@ class _IntervalCard extends StatelessWidget {
         child: Column(
           children: [
             Text(interval.name, style: Theme.of(context).textTheme.titleLarge),
+            if (interval.remarks.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(
+                  'Remarks: ${interval.remarks}',
+                  textAlign: TextAlign.center,
+                ),
+              ),
             const SizedBox(height: 20),
             Semantics(
               label:
@@ -219,10 +242,13 @@ class _IntervalFormScreenState extends State<IntervalFormScreen> {
     text:
         '${widget.interval?.baselineMileage ?? widget.app.selectedVehicle!.mileage}',
   );
+  late final remarks = TextEditingController(
+    text: widget.interval?.remarks ?? '',
+  );
   late DateTime date = widget.interval?.baselineDate ?? DateTime.now();
   @override
   void dispose() {
-    for (final c in [name, km, days, baseline]) {
+    for (final c in [name, km, days, baseline, remarks]) {
       c.dispose();
     }
     super.dispose();
@@ -292,6 +318,12 @@ class _IntervalFormScreenState extends State<IntervalFormScreen> {
                   }
                 },
               ),
+              FormFieldInput(
+                remarks,
+                'Remarks (optional)',
+                lines: 3,
+                validator: null,
+              ),
               AsyncAction(
                 label: 'Save interval',
                 action: () async {
@@ -304,6 +336,7 @@ class _IntervalFormScreenState extends State<IntervalFormScreen> {
                         daysInterval: int.parse(days.text),
                         baselineMileage: int.parse(baseline.text),
                         baselineDate: date,
+                        remarks: remarks.text.trim(),
                       ) ??
                       MaintenanceInterval.create(
                         vehicleId: app.selectedVehicle!.id,
@@ -312,6 +345,7 @@ class _IntervalFormScreenState extends State<IntervalFormScreen> {
                         daysInterval: int.parse(days.text),
                         baselineMileage: int.parse(baseline.text),
                         baselineDate: date,
+                        remarks: remarks.text.trim(),
                       );
                   await app.maintenance.save(app.ownerId, item);
                   await app.refresh();
@@ -382,7 +416,12 @@ class _ServiceHistoryScreenState extends State<ServiceHistoryScreen> {
                 child: ListTile(
                   title: Text(record.name),
                   subtitle: Text(
-                    '${record.mileage} km · ${dateText(record.performedAt)}\n${record.notes}',
+                    [
+                      '${record.mileage} km · ${dateText(record.performedAt)}',
+                      if (record.notes.isNotEmpty) record.notes,
+                      if (record.remarks.isNotEmpty)
+                        'Remarks: ${record.remarks}',
+                    ].join('\n'),
                   ),
                 ),
               ),

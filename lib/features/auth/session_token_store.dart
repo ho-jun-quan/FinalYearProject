@@ -6,18 +6,20 @@ abstract interface class SessionTokenStore {
   Future<void> delete();
 }
 
-/// Only opaque random tokens are persisted, never a password or password hash.
+/// Credential storage. Passwords and password hashes must never be written here.
 class SecureSessionTokenStore implements SessionTokenStore {
-  SecureSessionTokenStore({FlutterSecureStorage? storage})
-    : _storage = storage ?? const FlutterSecureStorage();
-  static const _key = 'carcare.session.v1';
+  SecureSessionTokenStore({
+    FlutterSecureStorage? storage,
+    this.key = 'carcare.session.v1',
+  }) : _storage = storage ?? const FlutterSecureStorage();
+  final String key;
   final FlutterSecureStorage _storage;
   @override
-  Future<String?> read() => _storage.read(key: _key);
+  Future<String?> read() => _storage.read(key: key);
   @override
-  Future<void> write(String token) => _storage.write(key: _key, value: token);
+  Future<void> write(String token) => _storage.write(key: key, value: token);
   @override
-  Future<void> delete() => _storage.delete(key: _key);
+  Future<void> delete() => _storage.delete(key: key);
 }
 
 class MemorySessionTokenStore implements SessionTokenStore {

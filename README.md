@@ -1,23 +1,66 @@
 # CarCare customer Android application
 
-Flutter/Dart Material 3 application targeting Google Pixel 6, with local SQLite
-accounts, multiple vehicles, real OBD telemetry/DTC history, configurable service
-intervals, local appointment/emergency drafts, profile and appearance settings.
+Flutter/Dart Material 3 application targeting Google Pixel 6, with Supabase
+accounts, synchronized vehicles and service intervals, real OBD telemetry/DTC
+history, workshop appointments/emergency requests, profile and appearance settings.
 The default accent is red; Home, Service Intervals, Notifications and Settings
 form the four-tab navigation. Internet availability is displayed but never gates
 local functionality.
 
-Passwords use salted PBKDF2-HMAC-SHA256; three failed attempts lock an account for
-15 minutes. Remember Me persists only a secure-storage session token, with its
-hash/expiry in SQLite. Email verification/recovery, AI inference, workshop booking
-submission, nearby-workshop discovery and emergency dispatch are explicitly
-unavailable until their real integrations exist. Drafts are **not sent** anywhere.
+The normal entry point uses the Supabase `client-account` Edge Function for
+registration, login, profile/password changes, deletion and emailed-code password
+recovery. Account activation emails and verification gating are deliberately
+excluded. Remember Me stores rotating session credentials in OS secure storage
+for up to 30 days; Supabase passwords are never copied into SQLite. CarCare's API
+enforces three failed attempts / 15 minutes using private database counters.
+This works on the current hosted plan without a paid Auth hook. Native Supabase
+attempts are outside that counter; only API-approved sessions authorize CarCare.
+Local-only accounts remain available to injected development/test controllers;
+matching emails never transfer their vehicle records to a Supabase identity.
+
+Deploy the backend and configure Auth/SMTP using the
+[Supabase account setup](docs/supabase_accounts.md). Copy
+[the client configuration example](config/supabase.example.json) to
+`config/supabase.local.json`, insert the project URL and **publishable/anon** key,
+then use `flutter run --dart-define-from-file=config/supabase.local.json`.
+The CarCare VS Code launch configuration and Android Studio `main.dart` run
+configuration pass this file automatically. After changing configuration, stop
+the app and run it again; the startup Retry button cannot change compiled values.
+Creating a `.env` file alone does not load it into Flutter. For a separate file
+containing only public client settings, explicitly pass
+`--dart-define-from-file=PATH_TO_FILE` (JSON and `.env` formats are supported).
+Never put a server secret/service-role key in a mobile build. Missing/unsafe
+configuration is reported at startup instead of silently using local accounts.
+Modules 5 and 6 use the schema-aligned workshop backend for available slots,
+appointment submission/changes/cancellation and direct/nearby emergency requests.
+Follow [workshop deployment](docs/supabase_bookings.md) to apply the additive
+migrations, enable workshops, publish slots and provision staff identity links.
+See [current Supabase setup/status](docs/supabase_runtime_setup.md) for repeatable
+local startup, the deployed backend and remaining operator configuration.
+Only explicitly submitted requests are sent; local drafts remain unsent.
+Workshop acceptance is required before assistance is confirmed.
+
+All schema-backed mobile data now uses the shared offline cache and the
+`client-data` service: vehicles/mileage, service intervals, completed service
+history, latest recorded telemetry and diagnostic trouble codes. Protocol
+templates and workshop checklist/task progress are read from their native tables.
+**Settings → Cloud sync** shows pending changes and conflict resolution.
+See [module-to-table mapping and deployment](docs/supabase_module_data.md).
 
 The existing Task 1 scanner services remain intact. Customer monitoring adds
 periodic DTC retrieval, bounded reconnection and opt-in Android foreground-service
-monitoring with a visible notification. Odometer mileage is entered manually;
-unsupported OBD readings never become mileage. Background monitoring must be
+monitoring with a visible notification. Without a verified ECU odometer, mileage
+starts from a manual reading and adds estimated distance from measured ECU speed.
+Service Intervals shows the estimate and provides **Correct odometer** to replace
+it in either direction. Maintenance forms support optional remarks, retained in
+completed-service history. Background monitoring must be
 enabled while the app is visible and a saved Classic scanner is connected.
+
+Distance uses the average of consecutive speed samples and their elapsed time.
+Fractions of a kilometre survive restarts. Invalid speeds, failed reads,
+disconnects and gaps longer than 15 seconds break the calculation; travel without
+fresh readings is not inferred. Standard OBD uses supported PID `010D`; EMS700
+uses `2210BC`. The estimate updates mileage remaining for every maintenance item.
 
 See [implementation and integration notes](docs/customer_implementation.md) for
 architecture, PDF coverage, validation commands and hardware acceptance checks.
@@ -38,7 +81,7 @@ physical ECU or that production external services are connected.
 
 The original console is a minimal Material 3 Flutter dashboard for a Pixel 6.
 Lists paired and discovered devices, connects/disconnects, reconnects on request,
-checks ELM/ECU communication, polls RPM and fuel sequentially, and reads stored
+checks ELM/ECU communication, polls RPM, supported speed and fuel sequentially, and reads stored
 emission DTCs with Mode 03. There is no DTC-clearing command or raw-command UI.
 
 Tap **OBD2 connection profile** to select **Proton** or **Toyota**, then search
@@ -56,11 +99,18 @@ low-level option is distinct from the 29 recovered Toyota manufacturer profiles,
 the existing ISO 9141-2 preset and Proton's KWP fast-init profiles. See the
 [Toyota KWP REA investigation](docs/toyota_kwp_5_baud_apk_investigation.md).
 
+The Task 1 **debug console** exposes the complete ELM standard protocol menu
+(0-9) on that tab so different choices can be attempted. Protocol 0 asks the
+adapter to search automatically; numbered choices make a fixed `ATTPn` attempt
+and require the adapter to report that protocol before connection is accepted.
+The recovered five-baud KWP 4 option retains its dedicated initialization and
+framing path.
+
 26 entries use CarCare's existing automatic **standard OBD** reader for RPM,
-fuel and Mode 03. Their extra manufacturer sensors are not implemented.
+speed, fuel and Mode 03. Their extra manufacturer sensors are not implemented.
 **Proton -> EMS700 ECU** now has a dedicated ELM327/KWP software decoder using
 the APK's header `8101F1`, initialization and service 22 sensor requests. It
-polls RPM, exposes all 49 sensor definitions for individual reads, and retrieves
+polls RPM and speed, exposes all 49 sensor definitions for individual reads, and retrieves
 DTCs with read-only KWP Mode 18. Two malformed source formulas report errors;
 fuel level is not defined in this profile. This path does not require a separate
 Proton hardware reader. See the [EMS700 investigation](docs/proton_ems700_apk_investigation.md).

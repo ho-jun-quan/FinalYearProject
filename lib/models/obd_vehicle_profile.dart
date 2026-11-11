@@ -204,11 +204,22 @@ class OBDProfileConfig {
       : Set.unmodifiable({
           'ATZ', 'ATI', 'ATE0', 'ATL0', 'ATS1', 'ATH0', 'ATH1', 'ATM0',
           'ATPC', 'ATRV', 'ATDP', 'ATCAF1', 'ATAL', 'ATDPN',
-          '0100', '0120', '010C', '012F', '03',
+          '0100', '0120', '010C', '010D', '012F', '03',
           ...setupCommands,
           if (profile == VehicleProfile.toyotaKwp5Baud) 'ATD',
           if (usesTesterPresent) '3E00',
           // Compatibility for the existing generic discovery/trial service.
-          if (profile == VehicleProfile.genericAuto) ...{'ATTP0', 'ATTP5'},
+          if (profile == VehicleProfile.genericAuto) ...{
+            'ATTP0',
+            'ATTP1',
+            'ATTP2',
+            'ATTP3',
+            'ATTP4',
+            'ATTP5',
+            'ATTP6',
+            'ATTP7',
+            'ATTP8',
+            'ATTP9',
+          },
         });
 }

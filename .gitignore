@@ -12,6 +12,23 @@
 .swiftpm/
 migrate_working_dir/
 
+# Executables and images (including uppercase extensions)
+*.[eE][xX][eE]
+*.[pP][nN][gG]
+*.[jJ][pP][gG]
+*.[jJ][pP][eE][gG]
+*.[gG][iI][fF]
+*.[wW][eE][bB][pP]
+*.[bB][mM][pP]
+*.[iI][cC][oO]
+*.[iI][cC][nN][sS]
+*.[sS][vV][gG]
+*.[aA][vV][iI][fF]
+*.[hH][eE][iI][cC]
+*.[hH][eE][iI][fF]
+*.[tT][iI][fF]
+*.[tT][iI][fF][fF]
+
 # IntelliJ related
 *.iml
 *.ipr
@@ -46,3 +63,16 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Recreated by tool/prepare_qwen_android.ps1 from the pinned AI workspace.
+/assets/ai/*.gguf
+/android/app/src/main/jniLibs/**/*.so
+/android/app/src/main/cpp/include/
+
+# Local account configuration; publishable keys belong in the example only.
+/config/supabase.local.json
+/config/supabase.*.local.json
+/supabase/.env
+/supabase/.env.*
+/supabase/.temp/
+/supabase/.branches/

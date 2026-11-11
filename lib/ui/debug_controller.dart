@@ -80,6 +80,7 @@ class DebugController extends ChangeNotifier {
   final List<String> logs = [];
   final List<CommandRecord> records = [];
   ObdReading? rpm;
+  ObdReading? speed;
   ObdReading? fuel;
   final Map<int, ObdReading> ems700Readings = {};
   List<String>? dtcs;
@@ -104,6 +105,15 @@ class DebugController extends ChangeNotifier {
   bool get isEms700 =>
       canConnectProfile &&
       selectedProfile.profile == VehicleProfile.protonEms700CarScanner;
+  bool get isExplicitObdProtocolAttempt =>
+      selectedProtocolOption?.isObdProtocol == true &&
+      selectedProtocolOption?.elmProtocolNumber != null;
+  String get selectedConnectionLabel => isExplicitObdProtocolAttempt
+      ? selectedProtocolOption!.name
+      : selectedProfile.label;
+  String get attemptConnectionLabel => isExplicitObdProtocolAttempt
+      ? selectedConnectionLabel
+      : attemptProfile?.label ?? selectedConnectionLabel;
   bool get canRunDiagnostics =>
       selected != null && !busy && !ready && canConnectProfile;
   bool get canSelectProfile =>
@@ -127,7 +137,7 @@ class DebugController extends ChangeNotifier {
     bool reconnect = true,
   }) async {
     if (!canSelectProfile || selectedProtocolOption?.id == option.id) return;
-    if (!VehicleProtocolCatalog.values.contains(option)) {
+    if (!VehicleProtocolCatalog.allOptions.contains(option)) {
       throw ArgumentError(
         'Select an entry from the reviewed protocol catalog.',
       );
@@ -145,13 +155,14 @@ class DebugController extends ChangeNotifier {
     'CarCare OBD diagnostic transcript',
     'Scanner: ${selected?.name ?? 'not selected'} (${selected?.address ?? '—'})',
     'Connection: $state',
-    'Selected profile: ${selectedProfile.label} (${selectedProfile.profile.name})',
+    'Selected profile: $selectedConnectionLabel (${selectedProfile.profile.name})',
     if (selectedProtocolOption != null)
       'Vehicle profile: ${selectedProtocolOption!.brand} / '
           '${selectedProtocolOption!.name} (${selectedProtocolOption!.id}); '
           '${selectedProtocolOption!.availability}',
     if (attemptProfile != null)
-      'Attempt profile: ${attemptProfile!.label} (${attemptProfile!.profile.name})',
+      'Attempt profile: $attemptConnectionLabel '
+          '(${attemptProfile!.profile.name})',
     'Evidence: Bluetooth ${bluetoothConnected ? 'connected' : 'disconnected'}; '
         'ELM $_elmVerified; ECU currently $_ecuVerified; '
         'matching ECU reply observed $_ecuEvidenceObserved; protocol $_protocol',
@@ -182,7 +193,8 @@ class DebugController extends ChangeNotifier {
     records.add(record);
     if (records.length > 80) records.removeAt(0);
     if (record.command == 'ATTP5' &&
-        attemptProfile?.profile == VehicleProfile.genericAuto) {
+        attemptProfile?.profile == VehicleProfile.genericAuto &&
+        !isExplicitObdProtocolAttempt) {
       kwpTrialAttempted = true;
     }
     _syncEvidence();
@@ -277,13 +289,13 @@ class DebugController extends ChangeNotifier {
     metadataErrors.clear();
     fuelSupportError = dtcLimitation = null;
     dtcAvailable = false;
-    rpm = fuel = null;
+    rpm = speed = fuel = null;
     ems700Readings.clear();
     dtcs = null;
     dtcError = null;
     dtcTime = null;
     _log(
-      'Connecting to ${device.name}; ${profile.label}; fresh RFCOMM SPP session.',
+      'Connecting to ${device.name}; $selectedConnectionLabel; fresh RFCOMM SPP session.',
     );
     try {
       await _closeResources();
@@ -310,7 +322,7 @@ class DebugController extends ChangeNotifier {
         _timer?.cancel();
         _syncEvidence();
         ready = false;
-        rpm = fuel = null;
+        rpm = speed = fuel = null;
         ems700Readings.clear();
         error = failure.toString();
         if (failure is ObdFailure) lastFailure = failure;
@@ -319,7 +331,12 @@ class DebugController extends ChangeNotifier {
         if (!channel.valid) unawaited(disconnect(preserveError: true));
       }
 
-      final ObdSession session = profile.profile == VehicleProfile.genericAuto
+      final explicitProtocol = selectedProtocolOption?.elmProtocolNumber;
+      final standardProtocolAttempt =
+          isExplicitObdProtocolAttempt && explicitProtocol != 4;
+      final ObdSession session = standardProtocolAttempt
+          ? ObdSession(channel)
+          : profile.profile == VehicleProfile.genericAuto
           ? ObdSession(channel)
           : profile.profile == VehicleProfile.protonEms700CarScanner
           ? ProtonEms700Session(
@@ -338,7 +355,7 @@ class DebugController extends ChangeNotifier {
                 _timer?.cancel();
                 _syncEvidence();
                 ready = false;
-                rpm = fuel = null;
+                rpm = speed = fuel = null;
                 error = failure.toString();
                 if (failure is ObdFailure) lastFailure = failure;
                 state = '${profile.label} communication failed';
@@ -349,7 +366,9 @@ class DebugController extends ChangeNotifier {
               },
             );
       _session = session;
-      if (runDiagnostics && profile.profile == VehicleProfile.genericAuto) {
+      if (runDiagnostics &&
+          profile.profile == VehicleProfile.genericAuto &&
+          !isExplicitObdProtocolAttempt) {
         _log(
           'Diagnostics: automatic discovery, then at most one experimental '
           'KWP fast-init trial; ${diagnosticsBudget.inSeconds}s total budget. '
@@ -362,6 +381,12 @@ class DebugController extends ChangeNotifier {
           automaticTimeout: automaticDiscoveryTimeout,
           trialTimeout: trialTimeout,
         ).run();
+      } else if (standardProtocolAttempt) {
+        _log(
+          'Attempting ELM OBD protocol $explicitProtocol'
+          '${explicitProtocol == 0 ? ' with automatic search' : ''}.',
+        );
+        await session.initializeWithProtocol(explicitProtocol!);
       } else if (runDiagnostics) {
         _log(
           'Diagnostics: one ${profile.label} handshake; '
@@ -394,7 +419,7 @@ class DebugController extends ChangeNotifier {
       ready = true;
       state = kwpTrialAttempted
           ? 'Connected • polling • KWP fast-init trial verified'
-          : 'Connected • polling • ${profile.label}';
+          : 'Connected • polling • $selectedConnectionLabel';
       _log(
         isEms700
             ? 'Matching EMS700 6210AD response verified; protocol ${session.vehicleProtocol}.'
@@ -474,16 +499,22 @@ class DebugController extends ChangeNotifier {
       if (generation != _generation || _disposed) return;
       rpm = nextRpm;
       if (_channel?.valid == true) {
+        final nextSpeed = await session.readSpeed();
+        if (generation != _generation || _disposed) return;
+        speed = nextSpeed;
+      }
+      if (_channel?.valid == true) {
         final nextFuel = await session.readFuel();
         if (generation != _generation || _disposed) return;
         fuel = nextFuel;
       }
-      error = rpm?.error ?? fuel?.error;
-      lastFailure = rpm?.failure ?? fuel?.failure;
+      error = rpm?.error ?? speed?.error ?? fuel?.error;
+      lastFailure = rpm?.failure ?? speed?.failure ?? fuel?.failure;
       _syncEvidence();
       if (_channel?.valid != true) await disconnect(preserveError: true);
     } catch (e) {
       if (generation != _generation || _disposed) return;
+      speed = null;
       error = e.toString();
       if (e is ObdFailure) lastFailure = e;
       _log(error!);
@@ -510,6 +541,7 @@ class DebugController extends ChangeNotifier {
       if (_disposed || generation != _generation) return;
       ems700Readings[id] = reading;
       if (id == 12990003) rpm = reading;
+      if (id == 12990012) speed = reading;
       error = reading.error;
       lastFailure = reading.failure;
       _syncEvidence();
@@ -592,7 +624,7 @@ class DebugController extends ChangeNotifier {
     diagnosing = scanning = false;
     state = 'Disconnecting';
     busy = true;
-    rpm = fuel = null;
+    rpm = speed = fuel = null;
     ems700Readings.clear();
     if (!preserveError) {
       error = null;

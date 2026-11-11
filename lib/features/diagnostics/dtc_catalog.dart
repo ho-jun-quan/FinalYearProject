@@ -1,12 +1,48 @@
 enum FaultSeverity { information, warning, severe }
 
 class DtcDefinition {
-  const DtcDefinition(this.code, this.description, this.advice, this.severity);
+  const DtcDefinition(
+    this.code,
+    this.description,
+    this.advice,
+    this.severity, {
+    this.systemCategory,
+    this.defaultTasks = const [],
+  });
   final String code;
   final String description;
   final String advice;
   final FaultSeverity severity;
+  final String? systemCategory;
+  final List<String> defaultTasks;
   bool get severe => severity == FaultSeverity.severe;
+
+  static DtcDefinition fromProtocol(Map<String, Object?> row) {
+    final code = row['code'] as String;
+    final fallback = DtcCatalog.lookup(code);
+    final level = switch ((row['severity'] as String? ?? '').toLowerCase()) {
+      'critical' || 'high' || 'severe' => FaultSeverity.severe,
+      'low' || 'information' => FaultSeverity.information,
+      _ => FaultSeverity.warning,
+    };
+    final tasks = row['defaultTasks'];
+    return DtcDefinition(
+      code,
+      row['description'] as String? ?? fallback.description,
+      fallback.advice,
+      level.index > fallback.severity.index ? level : fallback.severity,
+      systemCategory: row['systemCategory'] as String?,
+      defaultTasks: tasks is List
+          ? [
+              for (final task in tasks)
+                if (task is String)
+                  task
+                else if (task is Map && task['description'] is String)
+                  task['description'] as String,
+            ]
+          : const [],
+    );
+  }
 }
 
 /// Offline generic SAE reference. A reported condition is not a diagnosis.

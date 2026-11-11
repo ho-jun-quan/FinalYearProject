@@ -4,6 +4,7 @@ import '../../app/app_controller.dart';
 import '../../core/widgets/common.dart';
 import '../auth/profile_screen.dart';
 import '../bookings/booking_screens.dart';
+import '../bookings/bookings.dart';
 import '../diagnostics/diagnostic_screens.dart';
 import '../health/health_screen.dart';
 import '../maintenance/maintenance_screens.dart';
@@ -79,7 +80,7 @@ class _CustomerShellState extends State<CustomerShell> {
                 child: Row(
                   children: [
                     Icon(
-                      app.internet.online == true
+                      !app.offlineMode && app.internet.online == true
                           ? Icons.cloud_done_outlined
                           : Icons.cloud_off_outlined,
                       size: 18,
@@ -87,7 +88,9 @@ class _CustomerShellState extends State<CustomerShell> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        app.internet.online == null
+                        app.offlineMode && app.internet.online != false
+                            ? 'Offline · account service unavailable; local features available'
+                            : app.internet.online == null
                             ? 'Checking internet · local features ready'
                             : app.internet.online!
                             ? 'Online · local data remains on this device'
@@ -105,8 +108,10 @@ class _CustomerShellState extends State<CustomerShell> {
                   Icons.warning_amber_rounded,
                   color: Colors.red,
                 ),
-                content: const Text(
-                  'Severe ECU fault reported. Stop the vehicle when safe. Emergency dispatch is not connected.',
+                content: Text(
+                  app.bookings is PortalBookingRepository
+                      ? 'Severe ECU fault reported. Stop safely. You can review and send an emergency workshop request.'
+                      : 'Severe ECU fault reported. Stop the vehicle when safe. Emergency dispatch is not connected.',
                 ),
                 actions: [
                   TextButton(
@@ -222,7 +227,7 @@ class _Home extends StatelessWidget {
             leading: const Icon(Icons.directions_car),
             title: Text(app.selectedVehicle!.displayName),
             subtitle: Text(
-              '${app.selectedVehicle!.year} · ${app.selectedVehicle!.mileage} km (manual)',
+              '${app.selectedVehicle!.year} · ${app.selectedVehicle!.estimatedOdometerKm.toStringAsFixed(1)} km (${app.selectedVehicle!.mileageEstimated ? 'estimated' : 'manual'})',
             ),
             trailing: IconButton(
               tooltip: 'Update vehicle mileage',
@@ -250,7 +255,7 @@ class _Home extends StatelessWidget {
         ),
         _ModuleCard(
           title: 'AI Health Summary',
-          description: 'AI model not configured · Task 4 integration',
+          description: 'Offline recorded RPM explanations · limited scope',
           icon: Icons.health_and_safety_outlined,
           onTap: () => Navigator.push(
             context,
@@ -268,8 +273,10 @@ class _Home extends StatelessWidget {
           icon: const Icon(Icons.emergency_outlined),
           label: const Text('Emergency service request'),
         ),
-        const Text(
-          'Emergency requests are local drafts until a dispatch backend is connected.',
+        Text(
+          app.bookings is PortalBookingRepository
+              ? 'Submitted requests await workshop acceptance. Assistance is not confirmed until a workshop responds.'
+              : 'Emergency requests are local drafts until a dispatch backend is connected.',
           textAlign: TextAlign.center,
         ),
       ],
