@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'qwen_runtime.dart';
+import 'vehicle_chat_contract.dart';
 
 class LlmMessage {
   const LlmMessage(this.role, this.content);
@@ -49,7 +50,7 @@ abstract final class QwenChatTemplate {
 /// An external development server. Ollama does not run inside Flutter/Android.
 class OllamaQwenRuntime implements DisposableQwenRuntime {
   static const modelSha256 =
-      'b000353794020935c052d3df7bd823e7a2d0f9fe2e1676fca0a54be6fb2cc1f6';
+      'd1018fe187c56f661b765b36b483dccfa438215970985d5821d7d5702eb3fc0d';
   static const chatTemplate =
       '{{ range .Messages }}<|im_start|>{{ .Role }}\n{{ .Content }}<|im_end|>\n{{ end }}<|im_start|>assistant\n';
   OllamaQwenRuntime({
@@ -126,7 +127,7 @@ class OllamaQwenRuntime implements DisposableQwenRuntime {
         supported: true,
         installed: true,
         loaded: _loaded,
-        modelId: 'carcare-rpm-q4-v1',
+        modelId: 'carcare-vehicle-chat-q4-v1',
         reason: 'ollama_development_server',
       );
     } catch (_) {
@@ -175,7 +176,7 @@ class OllamaQwenRuntime implements DisposableQwenRuntime {
       supported: true,
       installed: true,
       loaded: true,
-      modelId: 'carcare-rpm-q4-v1',
+      modelId: 'carcare-vehicle-chat-q4-v1',
     );
   }
 
@@ -193,7 +194,7 @@ class OllamaQwenRuntime implements DisposableQwenRuntime {
     QwenChatTemplate.format(messages);
     if (!_verified || !_loaded) await load();
     if (generation != _generation) throw const QwenCancelled();
-    if (maxTokens < 1 || maxTokens > 128) {
+    if (maxTokens < 1 || maxTokens > 512) {
       throw ArgumentError('Invalid token budget.');
     }
     final client = _providedClient ?? http.Client();
@@ -209,18 +210,11 @@ class OllamaQwenRuntime implements DisposableQwenRuntime {
           'model': model,
           'messages': messages.map((m) => m.toJson()).toList(),
           'stream': true,
-          'format': {
-            'type': 'object',
-            'properties': {
-              'explanation': {'type': 'string'},
-            },
-            'required': ['explanation'],
-            'additionalProperties': false,
-          },
+          'format': VehicleChatContract.outputSchema,
           'options': {
             'temperature': 0,
             'num_predict': maxTokens,
-            'num_ctx': 2048,
+            'num_ctx': 4096,
           },
           'keep_alive': '5m',
         });
@@ -349,7 +343,7 @@ QwenRuntime configuredQwenRuntime() {
       ),
       model: const String.fromEnvironment(
         'CARCARE_OLLAMA_MODEL',
-        defaultValue: 'carcare-rpm-q4-v1',
+        defaultValue: 'carcare-vehicle-chat-q4-v1',
       ),
     );
   }

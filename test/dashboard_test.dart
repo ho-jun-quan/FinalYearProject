@@ -105,9 +105,7 @@ void main() {
       await closeDashboard(tester);
     },
   );
-  testWidgets('saved custom profile restores with connection disabled', (
-    tester,
-  ) async {
+  testWidgets('removed Proton profile falls back to Universal', (tester) async {
     configureView(tester);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
@@ -119,7 +117,7 @@ void main() {
     final scanner = MockScanner(initialization());
     await tester.pumpWidget(MaterialApp(home: Dashboard(transport: scanner)));
     await tester.pumpAndSettle();
-    expect(find.text('Proton / EMS400 ECU'), findsOneWidget);
+    expect(find.text('Proton / OBD-II / EOBD'), findsOneWidget);
     await tester.tap(find.text('Scan / list'));
     await tester.pumpAndSettle();
     expect(
@@ -130,15 +128,13 @@ void main() {
             ),
           )
           .onPressed,
-      isNull,
+      isNotNull,
     );
     expect(scanner.commands, isEmpty);
     await closeDashboard(tester);
   });
 
-  testWidgets('unknown saved ID uses the standard Toyota default', (
-    tester,
-  ) async {
+  testWidgets('unknown saved ID defaults to Proton Universal', (tester) async {
     configureView(tester);
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(
@@ -148,43 +144,45 @@ void main() {
     final scanner = MockScanner(initialization());
     await tester.pumpWidget(MaterialApp(home: Dashboard(transport: scanner)));
     await tester.pumpAndSettle();
-    expect(find.text('Toyota / OBD-II / EOBD'), findsOneWidget);
+    expect(find.text('Proton / OBD-II / EOBD'), findsOneWidget);
     await closeDashboard(tester);
   });
-  testWidgets(
-    'brand selector applies standard profile and locks while connected',
-    (tester) async {
-      configureView(tester);
-      final scanner = MockScanner(initialization());
-      await tester.pumpWidget(MaterialApp(home: Dashboard(transport: scanner)));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('obd-protocol-selector')));
-      await tester.pumpAndSettle();
-      expect(find.text('Proton'), findsOneWidget);
-      expect(find.text('Toyota'), findsOneWidget);
-      expect(find.text('Generic Auto Detect'), findsNothing);
-      await tester.tap(find.text('Proton'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('OBD-II / EOBD'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('OK'));
-      await tester.pumpAndSettle();
-      expect(scanner.commands, isEmpty);
-      expect(find.text('Proton / OBD-II / EOBD'), findsOneWidget);
-      await connectScanner(tester);
-      expect(scanner.commands, containsAllInOrder(['ATTP0', '0100']));
-      expect(
-        find.textContaining('ECU communication: Verified'),
-        findsOneWidget,
-      );
-      final selector = tester.widget<ListTile>(
-        find.byKey(const ValueKey('obd-protocol-selector')),
-      );
-      expect(selector.onTap, isNull);
-      await closeDashboard(tester);
-      expect(scanner.connected, isFalse);
-    },
-  );
+  testWidgets('main profile page applies Universal and locks while connected', (
+    tester,
+  ) async {
+    configureView(tester);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(
+          ProtocolSelectionStore.channel,
+          (call) async => call.method == 'read'
+              ? 'proton-0db477896ae648f0a39b4a73c4488847'
+              : null,
+        );
+    final scanner = MockScanner(initialization());
+    await tester.pumpWidget(MaterialApp(home: Dashboard(transport: scanner)));
+    await tester.pumpAndSettle();
+    expect(find.text('Proton / EMS700 ECU'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('obd-protocol-selector')));
+    await tester.pumpAndSettle();
+    expect(find.text('Proton'), findsOneWidget);
+    expect(find.text('Toyota'), findsNothing);
+    expect(find.byType(TextField), findsNothing);
+    await tester.tap(find.text('OBD-II / EOBD'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    expect(scanner.commands, isEmpty);
+    expect(find.text('Proton / OBD-II / EOBD'), findsOneWidget);
+    await connectScanner(tester);
+    expect(scanner.commands, containsAllInOrder(['ATTP0', '0100']));
+    expect(find.textContaining('ECU communication: Verified'), findsOneWidget);
+    final selector = tester.widget<ListTile>(
+      find.byKey(const ValueKey('obd-protocol-selector')),
+    );
+    expect(selector.onTap, isNull);
+    await closeDashboard(tester);
+    expect(scanner.connected, isFalse);
+  });
 
   testWidgets(
     'dashboard connects and labels verification as historical after disconnect',

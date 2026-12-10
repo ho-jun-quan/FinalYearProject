@@ -19,6 +19,9 @@ class FakeBackend implements AccountBackend {
   signInError: Error | null = null;
   getUserError: Error | null = null;
   recoveryError: Error | null = null;
+  verificationError: Error | null = null;
+  createdUser: AccountUser | null = null;
+  updatedUser: AccountUser | null = null;
   updateError: Error | null = null;
   live = true;
   async consumePublicAction(action: "register" | "recover" | "reset_password", email: string) {
@@ -32,7 +35,8 @@ class FakeBackend implements AccountBackend {
   }
   async createUser(name: string, email: string, password: string) {
     this.calls.push(["create", name, email, password]);
-    return { ...alice, email, user_metadata: { name }, provider_token: "must-not-leak" };
+    return this.createdUser ?? { ...alice, email, user_metadata: { name }, status: 1,
+      accountState: 'active', emailVerificationState: 'verified', provider_token: "must-not-leak" };
   }
   async signIn(email: string, password: string) {
     this.calls.push(["signIn", email, password]);
@@ -53,7 +57,7 @@ class FakeBackend implements AccountBackend {
   async updateUser(id: string, attributes: { name?: string; email?: string; password?: string }) {
     this.calls.push(["update", id, attributes]);
     if (this.updateError) throw this.updateError;
-    return { ...alice, email: attributes.email ?? alice.email,
+    return this.updatedUser??{ ...alice, email: attributes.email ?? alice.email,
       user_metadata: { name: attributes.name ?? alice.user_metadata.name } };
   }
   async deleteUser(id: string) { this.calls.push(["delete", id]); }
@@ -61,6 +65,10 @@ class FakeBackend implements AccountBackend {
   async sendRecovery(email: string) {
     this.calls.push(["sendRecovery", email]);
     if (this.recoveryError) throw this.recoveryError;
+  }
+  async sendVerification(email: string) {
+    this.calls.push(['sendVerification', email]);
+    if (this.verificationError) throw this.verificationError;
   }
   async verifyRecovery(email: string, token: string) {
     this.calls.push(["verifyRecovery", email, token]);
@@ -89,15 +97,46 @@ async function invoke(backend: FakeBackend, body: unknown, authenticated = false
   return { status: result.status, headers: result.headers, body: await result.json() };
 }
 
-test("register normalizes details, auto returns only user, never a session", async () => {
+test("register normalizes details and returns an approved session without requesting email", async () => {
   const backend = new FakeBackend();
+  backend.verificationError = new BackendFailure('VERIFICATION_UNAVAILABLE', 503);
   const result = await invoke(backend, { action: "register", name: " Alice ", email: "ALICE@example.com", password: "Password1!" });
   assert.equal(result.status, 201);
-  assert.deepEqual(result.body, { user: alice });
-  assert.deepEqual(backend.calls.slice(0, 2), [
+  assert.deepEqual(result.body, {
+    user: { ...alice, status: 1, accountState: 'active', emailVerificationState: 'verified' },
+    session: { ...makeSession(), token_type: 'bearer' },
+  });
+  assert.deepEqual(backend.calls, [
     ["quota", "register", "alice@example.com"], ["create", "Alice", "alice@example.com", "Password1!"],
+    ["signIn", "alice@example.com", "Password1!"], ["live", "access-proof", alice.id],
   ]);
   assert.equal(result.headers.get("cache-control"), "no-store");
+});
+
+test('registration does not return a session belonging to another identity or a revoked session', async () => {
+  for (const invalidSession of [{ proofUser: bob }, { live: false }]) {
+    const backend = Object.assign(new FakeBackend(), invalidSession);
+    const result = await invoke(backend, { action: 'register', name: 'Alice', email: alice.email, password: 'Password1!' });
+    assert.equal(result.status, 401);
+    assert.equal('session' in result.body, false);
+    assert.deepEqual(backend.calls.at(-1), ['revoke', 'access-proof', 'local']);
+  }
+});
+
+test('registration fails closed if its backend leaves the new account pending',async()=>{
+  const backend=new FakeBackend();
+  backend.createdUser={...alice,status:0,accountState:'pending_verification',emailVerificationState:'pending'};
+  const result=await invoke(backend,{action:'register',name:'Alice',email:alice.email,password:'Password1!'});
+  assert.equal(result.status,503);assert.equal(result.body.error.code,'account_setup_required');
+  assert.equal(backend.calls.some(row=>row[0]==='signIn'),false);
+});
+
+test('mailbox change requests activation and revokes sessions without returning credentials',async()=>{
+  const backend=new FakeBackend();backend.updatedUser={...alice,email:'new@example.com',status:1,accountState:'active',emailVerificationState:'pending'};
+  const result=await invoke(backend,{action:'update_profile',name:'Alice',email:'new@example.com'},true);
+  assert.equal(result.status,200);assert.equal(result.body.verificationRequired,true);
+  assert.equal(result.body.verificationEmailSent,true);assert.equal('session' in result.body,false);
+  assert.deepEqual(backend.calls.slice(-2),[['sendVerification','new@example.com'],['revoke','original-access','global']]);
 });
 
 test("password complexity is enforced before provider registration", async () => {
@@ -108,6 +147,52 @@ test("password complexity is enforced before provider registration", async () =>
     assert.equal(result.body.error.code, "invalid_password");
     assert.equal(backend.calls.length, 0);
   }
+});
+
+test('resend is public, validates and normalizes email, and never returns credentials', async () => {
+  const backend = new FakeBackend();
+  const result = await invoke(backend, {action: 'resend_verification', email: ' ALICE@EXAMPLE.COM '});
+  assert.equal(result.status, 202);
+  assert.deepEqual(result.body, {ok: true, message: 'If this account is eligible, an activation link will be sent.'});
+  assert.deepEqual(backend.calls, [['sendVerification', 'alice@example.com']]);
+  assert.equal(result.headers.get('cache-control'), 'no-store');
+  for (const fields of [{email: 'invalid'}, {email: alice.email, user_id: bob.id}]) {
+    const rejected = new FakeBackend();
+    assert.equal((await invoke(rejected, {action: 'resend_verification', ...fields})).status, 400);
+    assert.equal(rejected.calls.length, 0);
+  }
+});
+
+test('resend preserves throttling and redacts portal failures', async () => {
+  for (const [code, status] of [['RESEND_RATE_LIMITED', 429], ['VERIFICATION_UNAVAILABLE', 503]] as const) {
+    const backend = new FakeBackend();
+    backend.verificationError = new BackendFailure(code, status);
+    const result = await invoke(backend, {action: 'resend_verification', email: alice.email});
+    assert.equal(result.status, status);
+    assert.equal(result.body.error.code, code);
+    assert.equal('session' in result.body, false);
+  }
+});
+test('public resend hides SMTP eligibility failures behind the generic response',async()=>{
+  const backend=new FakeBackend();backend.verificationError=new BackendFailure('EMAIL_DELIVERY_FAILED',503);
+  const result=await invoke(backend,{action:'resend_verification',email:alice.email});
+  assert.equal(result.status,202);
+  assert.deepEqual(result.body,{ok:true,message:'If this account is eligible, an activation link will be sent.'});
+});
+
+test('unconfirmed login returns actionable verification failure without a session', async () => {
+  for (const code of ['email_not_confirmed', 'EMAIL_NOT_VERIFIED']) {
+    const backend = new FakeBackend();
+    backend.signInError = new BackendFailure(code, 403);
+    const result = await invoke(backend, {action: 'login', email: alice.email, password: 'Password1!'});
+    assert.equal(result.status, 403);
+    assert.equal(result.body.error.code, 'EMAIL_NOT_VERIFIED');
+    assert.equal('session' in result.body, false);
+  }
+  const locked = new FakeBackend();
+  locked.signInError = new BackendFailure('email_not_confirmed', 403);
+  locked.locked = '2026-11-08T09:15:00Z';
+  assert.equal((await invoke(locked, {action: 'login', email: alice.email, password: 'Password1!'})).body.error.code, 'account_locked');
 });
 
 test("login returns explicitly allowed session fields only", async () => {
@@ -147,8 +232,8 @@ test("missing account security RPCs fail closed", async () => {
 test("every sensitive action rejects a missing bearer before calling backend", async () => {
   for (const body of [
     { action: "account" }, { action: "update_profile", name: "Alice", email: alice.email },
-    { action: "change_password", current_password: "Password1!", new_password: "Newpass2!" },
-    { action: "delete_account", password: "Password1!" }, { action: "logout" },
+    { action: "change_password", new_password: "Newpass2!" },
+    { action: "delete_account" }, { action: "logout" },
   ]) {
     const backend = new FakeBackend();
     const result = await invoke(backend, body);
@@ -160,18 +245,20 @@ test("every sensitive action rejects a missing bearer before calling backend", a
 
 test("forged and revoked sessions cannot mutate or delete accounts", async () => {
   for (const mode of ["forged", "revoked"]) {
-    const backend = new FakeBackend();
-    if (mode === "forged") backend.getUserError = new BackendFailure("bad_jwt", 401);
-    else backend.live = false;
-    const result = await invoke(backend, { action: "delete_account", password: "Password1!" }, true);
-    assert.equal(result.status, 401);
-    assert.equal(backend.calls.some(([action]) => ["delete", "signIn", "update"].includes(String(action))), false);
+    for (const body of [{ action: "delete_account" }, { action: "change_password", new_password: "Newpass2!" }]) {
+      const backend = new FakeBackend();
+      if (mode === "forged") backend.getUserError = new BackendFailure("bad_jwt", 401);
+      else backend.live = false;
+      const result = await invoke(backend, body, true);
+      assert.equal(result.status, 401);
+      assert.equal(backend.calls.some(([action]) => ["delete", "signIn", "update"].includes(String(action))), false);
+    }
   }
 });
 
 test("request-supplied target IDs are rejected", async () => {
   const backend = new FakeBackend();
-  const result = await invoke(backend, { action: "delete_account", password: "Password1!", user_id: bob.id }, true);
+  const result = await invoke(backend, { action: "delete_account", user_id: bob.id }, true);
   assert.equal(result.status, 400);
   assert.equal(backend.calls.length, 0);
 });
@@ -184,57 +271,83 @@ test("profile changes target authenticated UUID and require no password", async 
   assert.equal(backend.calls.some(([action]) => action === "signIn"), false);
 });
 
-test("delete proves password against actual bearer email and exact UUID", async () => {
+test("delete uses the live bearer identity without password sign-in", async () => {
   const backend = new FakeBackend();
-  const result = await invoke(backend, { action: "delete_account", password: "Password1!" }, true);
+  const result = await invoke(backend, { action: "delete_account" }, true);
   assert.equal(result.status, 200);
   assert.deepEqual(result.body, { ok: true });
-  assert.deepEqual(backend.calls.slice(-2), [["signIn", alice.email, "Password1!"], ["delete", alice.id]]);
+  assert.deepEqual(backend.calls, [["getUser", "original-access"], ["live", "original-access", alice.id], ["delete", alice.id]]);
   assert.equal(JSON.stringify(result.body).includes("token"), false);
 });
 
-test("mismatched password proof never updates/deletes another user", async () => {
+test("older clients may send password fields but they are no longer used as proof", async () => {
   for (const body of [
-    { action: "delete_account", password: "Password1!" },
-    { action: "change_password", current_password: "Password1!", new_password: "Newpass2!" },
+    { action: "delete_account", password: "obsolete" },
+    { action: "change_password", current_password: "obsolete", new_password: "Newpass2!" },
   ]) {
     const backend = new FakeBackend();
-    backend.proofUser = bob;
     const result = await invoke(backend, body, true);
-    assert.equal(result.status, 401);
-    assert.equal(backend.calls.some(([action]) => action === "delete" || action === "update"), false);
-    assert.deepEqual(backend.calls.at(-1), ["revoke", "access-proof", "local"]);
+    assert.equal(result.status, 200);
+    assert.equal(backend.calls.some(([action, , password]) => action === "signIn" && password === "obsolete"), false);
   }
 });
 
-test("wrong current password never mutates account", async () => {
+test("deletion succeeds for a live session even when password sign-in is locked or unavailable", async () => {
+  for (const code of ["account_locked", "over_request_rate_limit", "account_setup_required", "invalid_credentials"]) {
+    const backend = new FakeBackend();
+    backend.signInError = new BackendFailure(code, 503);
+    const result = await invoke(backend, { action: "delete_account" }, true);
+    assert.equal(result.status, 200);
+    assert.deepEqual(backend.calls.at(-1), ["delete", alice.id]);
+    assert.equal(backend.calls.some(([action]) => action === "signIn"), false);
+  }
+});
+
+test("failed deletion preserves the caller session and hides provider details", async () => {
   const backend = new FakeBackend();
-  backend.signInError = new BackendFailure("invalid_credentials", 400);
-  const result = await invoke(backend, { action: "delete_account", password: "incorrect" }, true);
+  backend.deleteUser = async () => { throw new Error("must-not-leak"); };
+  const result = await invoke(backend, { action: "delete_account" }, true);
+  assert.equal(result.status, 503);
+  assert.equal(result.body.error.code, "account_service_error");
+  assert.equal(backend.calls.some(([action]) => action === "revoke" || action === "signIn"), false);
+  assert.equal(JSON.stringify(result.body).includes("must-not-leak"), false);
+});
+
+test("password change never returns a replacement session for a different identity", async () => {
+  const backend = new FakeBackend();
+  backend.proofUser = bob;
+  const result = await invoke(backend, { action: "change_password", new_password: "Newpass2!" }, true);
+  assert.equal(result.status, 401);
+  assert.deepEqual(backend.calls.at(-1), ["revoke", "access-new", "local"]);
+  assert.equal("session" in result.body, false);
+});
+
+test("weak passwords are rejected before mutation", async () => {
+  const backend = new FakeBackend();
+  const result = await invoke(backend, { action: "change_password", new_password: "weak" }, true);
   assert.equal(result.status, 400);
-  assert.equal(result.body.error.code, "current_password_invalid");
-  assert.equal(backend.calls.some(([action]) => action === "delete"), false);
+  assert.equal(backend.calls.some(([action]) => action === "update"), false);
 });
 
 test("password change revokes old sessions before issuing replacement", async () => {
   const backend = new FakeBackend();
-  const result = await invoke(backend, { action: "change_password", current_password: "Password1!", new_password: "Newpass2!" }, true);
+  const result = await invoke(backend, { action: "change_password", new_password: "Newpass2!" }, true);
   assert.equal(result.status, 200);
   assert.equal(result.body.session.access_token, "access-new");
-  assert.deepEqual(backend.calls.slice(-4), [
-    ["signIn", alice.email, "Password1!"], ["update", alice.id, { password: "Newpass2!" }],
-    ["revoke", "access-proof", "global"], ["signIn", alice.email, "Newpass2!"],
+  assert.deepEqual(backend.calls.slice(-3), [
+    ["update", alice.id, { password: "Newpass2!" }],
+    ["revoke", "original-access", "global"], ["signIn", alice.email, "Newpass2!"],
   ]);
 });
 
-test("failed password mutation revokes temporary proof and leaks no tokens", async () => {
+test("failed password mutation preserves the caller session and leaks no tokens", async () => {
   const backend = new FakeBackend();
   backend.updateError = new Error("must-not-leak password=Password1! access-proof");
-  const result = await invoke(backend, { action: "change_password", current_password: "Password1!", new_password: "Newpass2!" }, true);
+  const result = await invoke(backend, { action: "change_password", new_password: "Newpass2!" }, true);
   assert.equal(result.status, 503);
   assert.equal(result.body.error.code, "account_service_error");
   assert.equal(JSON.stringify(result.body).includes("must-not-leak"), false);
-  assert.deepEqual(backend.calls.at(-1), ["revoke", "access-proof", "local"]);
+  assert.equal(backend.calls.some(([action]) => action === "revoke" || action === "signIn"), false);
 });
 
 test("recovery delivery result does not reveal account existence", async () => {

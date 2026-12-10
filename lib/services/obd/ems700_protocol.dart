@@ -102,6 +102,8 @@ class Ems700Protocol {
     // echoed. Mode 22 retains the complete 62 + two-byte DID marker.
     final marker = request.first == 0x18
         ? [0x58]
+        : request.first == 0x14
+        ? [0x54]
         : [(request.first + 0x40) & 0xff, ...request.skip(1)];
     List<int>? selected;
     Never fail(

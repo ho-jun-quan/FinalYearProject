@@ -35,8 +35,46 @@ class AuthException implements Exception {
   const AuthException(this.message, {this.lockedUntil});
   final String message;
   final DateTime? lockedUntil;
+  bool get requiresEmailVerification => false;
   @override
   String toString() => message;
+}
+
+class EmailVerificationRequiredException extends AuthException {
+  const EmailVerificationRequiredException()
+    : super(
+        'Activate your account using the link in your email, then sign in.',
+      );
+
+  @override
+  bool get requiresEmailVerification => true;
+}
+
+/// Registration either signs in or reports a pending outcome from an older API.
+class AccountRegistrationResult {
+  const AccountRegistrationResult({
+    required this.email,
+    required this.verificationRequired,
+    this.account,
+    this.verificationEmailSent,
+    this.verificationErrorCode,
+  });
+
+  final String email;
+  final bool verificationRequired;
+  final Account? account;
+  final bool? verificationEmailSent;
+  final String? verificationErrorCode;
+}
+
+/// Compatibility with account APIs that require verification before sign-in.
+abstract interface class EmailVerificationRepository {
+  Future<AccountRegistrationResult> registerWithVerification({
+    required String name,
+    required String email,
+    required String password,
+  });
+  Future<void> resendEmailVerification(String email);
 }
 
 abstract final class AuthValidation {
@@ -84,8 +122,8 @@ abstract interface class AuthRepository {
   Future<Account?> restoreSession();
   Future<void> logout();
   Future<Account> updateProfile({required String name, required String email});
-  Future<void> changePassword(String currentPassword, String newPassword);
-  Future<void> deleteAccount(String password);
+  Future<void> changePassword(String newPassword);
+  Future<void> deleteAccount();
 }
 
 /// Optional cloud-account capabilities; local repositories and test doubles keep
@@ -419,53 +457,10 @@ class LocalAuthRepository implements AuthRepository {
   });
 
   @override
-  Future<void> changePassword(String currentPassword, String newPassword) =>
-      _serialized(() async {
-        final account = _requireAccount();
-        final validation = AuthValidation.password(newPassword);
-        if (validation != null) throw AuthException(validation);
-        if (currentPassword == newPassword) {
-          throw const AuthException('Choose a different new password.');
-        }
-        final db = await localDatabase.database;
-        await db.transaction((txn) async {
-          final rows = await txn.query(
-            'users',
-            where: 'id = ?',
-            whereArgs: [account.id],
-          );
-          if (rows.isEmpty || !await _matches(currentPassword, rows.single)) {
-            throw const AuthException('The current password is incorrect.');
-          }
-          final salt = _randomToken(32);
-          await txn.update(
-            'users',
-            {
-              'password_hash': await _derive(
-                newPassword,
-                salt,
-                passwordIterations,
-              ),
-              'password_salt': salt,
-              'password_iterations': passwordIterations,
-              'failed_attempts': 0,
-              'lockout_until': null,
-            },
-            where: 'id = ?',
-            whereArgs: [account.id],
-          );
-          await txn.delete(
-            'sessions',
-            where: 'owner_id = ?',
-            whereArgs: [account.id],
-          );
-        });
-        await _issueSession(account, rememberMe: _rememberSession);
-      });
-
-  @override
-  Future<void> deleteAccount(String password) => _serialized(() async {
+  Future<void> changePassword(String newPassword) => _serialized(() async {
     final account = _requireAccount();
+    final validation = AuthValidation.password(newPassword);
+    if (validation != null) throw AuthException(validation);
     final db = await localDatabase.database;
     await db.transaction((txn) async {
       final rows = await txn.query(
@@ -473,9 +468,39 @@ class LocalAuthRepository implements AuthRepository {
         where: 'id = ?',
         whereArgs: [account.id],
       );
-      if (rows.isEmpty || !await _matches(password, rows.single)) {
-        throw const AuthException('The password is incorrect.');
+      if (rows.isEmpty) {
+        throw const AuthException('Please sign in again.');
       }
+      if (await _matches(newPassword, rows.single)) {
+        throw const AuthException('Choose a different new password.');
+      }
+      final salt = _randomToken(32);
+      await txn.update(
+        'users',
+        {
+          'password_hash': await _derive(newPassword, salt, passwordIterations),
+          'password_salt': salt,
+          'password_iterations': passwordIterations,
+          'failed_attempts': 0,
+          'lockout_until': null,
+        },
+        where: 'id = ?',
+        whereArgs: [account.id],
+      );
+      await txn.delete(
+        'sessions',
+        where: 'owner_id = ?',
+        whereArgs: [account.id],
+      );
+    });
+    await _issueSession(account, rememberMe: _rememberSession);
+  });
+
+  @override
+  Future<void> deleteAccount() => _serialized(() async {
+    final account = _requireAccount();
+    final db = await localDatabase.database;
+    await db.transaction((txn) async {
       // Foreign keys atomically cascade all account-owned local records.
       await txn.delete('users', where: 'id = ?', whereArgs: [account.id]);
     });

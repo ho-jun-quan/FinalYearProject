@@ -26,28 +26,31 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final catalog = VehicleProtocolCatalog.values;
 
-  test('catalog retains recovered profiles and adds the explicit Toyota KWP protocol', () {
-    expect(catalog.where((p) => p.brand == 'Toyota'), hasLength(30));
-    expect(
-      catalog.where((p) => p.brand == 'Toyota' && !p.isObdProtocol),
-      hasLength(29),
-    );
-    expect(catalog.where((p) => p.brand == 'Proton'), hasLength(7));
-    expect(catalog.map((p) => p.id).toSet(), hasLength(37));
-    expect(catalog.where((p) => p.supported), hasLength(28));
-    final ems700 = catalog.singleWhere((p) => p.name == 'EMS700 ECU');
-    expect(ems700.sourceHeader, '8101F1');
-    expect(ems700.sourceCheckCommand, '2210AD');
-    expect(ems700.sourceInitSequence, contains('ATFI\r\n81'));
-    expect(ems700.connectionConfig, OBDProfileConfig.protonEms700CarScanner);
-  });
+  test(
+    'picker catalog contains only the Proton Universal and EMS700 profiles',
+    () {
+      expect(catalog.map((p) => p.brand), everyElement('Proton'));
+      expect(catalog.map((p) => p.name), ['OBD-II / EOBD', 'EMS700 ECU']);
+      expect(catalog.where((p) => p.supported), hasLength(2));
+      expect(VehicleProtocolCatalog.defaultOption, same(catalog.first));
+      expect(catalog.first.description, 'Universal');
+      expect(catalog.first.connectionConfig, OBDProfileConfig.genericAuto);
+      final ems700 = catalog.singleWhere((p) => p.name == 'EMS700 ECU');
+      expect(ems700.sourceHeader, '8101F1');
+      expect(ems700.sourceCheckCommand, '2210AD');
+      expect(ems700.sourceInitSequence, contains('ATFI\r\n81'));
+      expect(ems700.connectionConfig, OBDProfileConfig.protonEms700CarScanner);
+    },
+  );
 
   test(
     'unavailable custom selection never opens a socket or falls back',
     () async {
       final scanner = ConnectCountingScanner();
       final controller = DebugController(scanner);
-      final ems = catalog.singleWhere((p) => p.name == 'EMS400 ECU');
+      final ems = VehicleProtocolCatalog.allOptions.singleWhere(
+        (p) => p.name == 'EMS400 ECU',
+      );
       await controller.selectProtocolOption(ems);
       await controller.connect(
         const ScannerDevice('mock', 'ELM', paired: true),
@@ -94,13 +97,13 @@ void main() {
     const device = ScannerDevice('mock', 'ELM', paired: true);
     await controller.connect(device);
     await controller.disconnect();
-    final proton = catalog.firstWhere(
-      (p) => p.brand == 'Proton' && p.supported,
+    final otherGenericOption = VehicleProtocolCatalog.allOptions.firstWhere(
+      (p) => p.brand == 'Toyota' && p.name == 'OBD-II / EOBD',
     );
-    await controller.selectProtocolOption(proton);
+    await controller.selectProtocolOption(otherGenericOption);
     expect(scanner.connectCalls, 2);
-    expect(controller.selectedProtocolOption, proton);
-    await controller.selectProtocolOption(proton);
+    expect(controller.selectedProtocolOption, otherGenericOption);
+    await controller.selectProtocolOption(otherGenericOption);
     expect(scanner.connectCalls, 2);
     await controller.disconnect();
     controller.dispose();
@@ -130,33 +133,47 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('brand and profile search debounce, match all words and clear', (
-    tester,
-  ) async {
-    await open(tester);
-    final brands = find.byKey(const ValueKey('protocol_brand_search'));
-    await tester.enterText(brands, 'toYO');
-    await tester.pump(const Duration(milliseconds: 499));
-    expect(find.text('Proton'), findsOneWidget);
-    await tester.pump(const Duration(milliseconds: 1));
-    expect(find.text('Proton'), findsNothing);
-    await tester.tap(find.text('Toyota'));
-    await tester.pumpAndSettle();
-    final profiles = find.byKey(const ValueKey('protocol_profile_search'));
-    await tester.enterText(profiles, '  diesel  1cd-ftv ');
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('Corolla E110, E120 1CD-FTV'), findsOneWidget);
-    expect(find.text('OBD-II / EOBD'), findsNothing);
-    await tester.enterText(profiles, 'unmatched-vehicle');
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('No matching profiles'), findsOneWidget);
-    await tester.tap(find.byTooltip('Clear search'));
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(find.text('OBD-II / EOBD'), findsOneWidget);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('protocol_brand_search')), findsOneWidget);
-  });
+  testWidgets(
+    'Universal is on the main page; search only filters Proton profiles',
+    (tester) async {
+      final universal = VehicleProtocolCatalog.defaultOption;
+      await open(tester, selectedId: universal.id);
+      final universalTile = find.byKey(
+        ValueKey('protocol_option_${universal.id}'),
+      );
+      expect(universalTile, findsOneWidget);
+      expect(tester.widget<ListTile>(universalTile).selected, isTrue);
+      expect(find.text('Toyota'), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('EMS700 ECU'), findsNothing);
+      expect(
+        tester.getTopLeft(universalTile).dy,
+        lessThan(tester.getTopLeft(find.text('Proton')).dy),
+      );
+
+      await tester.tap(find.text('Proton'));
+      await tester.pumpAndSettle();
+      expect(universalTile, findsNothing);
+      expect(find.text('EMS700 ECU'), findsOneWidget);
+      expect(find.byIcon(Icons.check_circle), findsNothing);
+      final profiles = find.byKey(const ValueKey('protocol_profile_search'));
+      await tester.enterText(profiles, '  ems700  eCu ');
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('EMS700 ECU'), findsOneWidget);
+      await tester.enterText(profiles, 'EMS700 unmatched');
+      await tester.pump(const Duration(milliseconds: 499));
+      expect(find.text('EMS700 ECU'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(find.text('No matching profiles'), findsOneWidget);
+      await tester.tap(find.byTooltip('Clear search'));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('EMS700 ECU'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(universalTile, findsOneWidget);
+      expect(find.byType(TextField), findsNothing);
+    },
+  );
 
   testWidgets(
     'cancel keeps selector open; apply returns and selected check survives reopen',

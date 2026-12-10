@@ -35,6 +35,9 @@ if (!url || !key || !secret) {
       }
     },
     read(actor, action) { return rpc(action === 'archived' ? 'carcare_data_archived_read' : 'carcare_data_read', {p_auth_id: actor}); },
-    write(actor, requestId, record) { return rpc('carcare_data_command', {p_auth_id: actor, p_request_id: requestId, p_record: record}); },
+    write(actor, requestId, record) {
+      return rpc(record.kind === 'dtcResolution' ? 'carcare_resolve_dtc' : 'carcare_data_command',
+        {p_auth_id: actor, p_request_id: requestId, p_record: record});
+    },
   }));
 }

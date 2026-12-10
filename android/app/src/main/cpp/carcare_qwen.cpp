@@ -16,13 +16,16 @@ namespace {
 
 constexpr size_t kMaxInputBytes = 16384;
 constexpr size_t kMaxOutputBytes = 4096;
-constexpr int32_t kMaxPromptTokens = 1024 - 128;
-constexpr int32_t kMaxNewTokens = 128;
+constexpr int32_t kMaxPromptTokens = 3072;
+constexpr int32_t kMaxNewTokens = 512;
 constexpr int32_t kBatchSize = 64;
 
-// A single field, no surrounding prose, and at most 600 decoded characters.
-// Unicode is emitted directly; omitting \\u escapes also excludes lone surrogates.
-constexpr char kExplanationGrammar[] = R"gbnf(root ::= "{\"explanation\":\"" character{1,600} "\"}"
+// Exact vehicle-chat-v1 fields. Dart additionally verifies routing and evidence.
+// Unicode is emitted directly; no escaped lone surrogates can be generated.
+constexpr char kExplanationGrammar[] = R"gbnf(root ::= "{" ws "\"answer\":" ws string "," ws "\"intent\":" ws intent "," ws "\"focus\":" ws (string | "null") "," ws "\"evidence_ids\":" ws "[" ws (string ("," ws string){0,3})? "]" ws "," ws "\"needs_clarification\":" ws ("true" | "false") ws "}"
+ws ::= [ \t\n\r]*
+string ::= "\"" character{1,1400} "\""
+intent ::= "\"" ("definition" | "causes" | "symptoms" | "warning" | "reading" | "maintenance" | "clarify" | "unsupported" | "refuse" | "urgent") "\""
 character ::= [^"\\\x00-\x1F\x7F] | "\\" ["\\/bfnrt]
 )gbnf";
 
@@ -179,36 +182,13 @@ uint32_t nextUtf8CodePoint(const std::string & input, size_t & offset) {
 }
 
 void validateExplanationJson(const std::string & output) {
-    constexpr char prefix[] = "{\"explanation\":\"";
-    constexpr size_t prefixSize = sizeof(prefix) - 1;
-    if (output.size() <= prefixSize || output.compare(0, prefixSize, prefix) != 0) {
-        fail("invalid_explanation_json");
-    }
-    size_t offset = prefixSize;
-    size_t characters = 0;
+    // Grammar guarantees structure; verify UTF-8 before crossing JNI. The host
+    // validates the full schema and the evidence before displaying any answer.
+    size_t offset = 0;
     while (offset < output.size()) {
-        const uint32_t cp = nextUtf8CodePoint(output, offset);
-        if (cp == '"') {
-            if (characters == 0 || offset + 1 != output.size() || output[offset] != '}') {
-                fail("invalid_explanation_json");
-            }
-            return;
-        }
-        if (cp < 0x20 || cp == 0x7F) {
-            fail("invalid_explanation_json");
-        }
-        if (cp == '\\') {
-            const uint32_t escaped = nextUtf8CodePoint(output, offset);
-            if (escaped != '"' && escaped != '\\' && escaped != '/' && escaped != 'b' &&
-                escaped != 'f' && escaped != 'n' && escaped != 'r' && escaped != 't') {
-                fail("invalid_explanation_json");
-            }
-        }
-        if (++characters > 600) {
-            fail("explanation_character_limit_exceeded");
-        }
+        nextUtf8CodePoint(output, offset);
     }
-    fail("invalid_explanation_json");
+    if (output.empty() || output.front() != '{' || output.back() != '}') fail("invalid_vehicle_chat_json");
 }
 
 jstring toJavaString(JNIEnv * env, const std::string & input) {
@@ -433,7 +413,7 @@ Java_com_example_carcare_1mobileapp_CarCareQwenPlugin_nativeLoad(
             fail("unsupported_model_architecture");
         }
         llama_context_params contextParams = llama_context_default_params();
-        contextParams.n_ctx = 2048;
+        contextParams.n_ctx = 4096;
         contextParams.n_batch = kBatchSize;
         contextParams.n_ubatch = kBatchSize;
         contextParams.n_seq_max = 1;

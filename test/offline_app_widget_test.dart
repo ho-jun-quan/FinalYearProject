@@ -31,8 +31,8 @@ const _vehicle = Vehicle(
   year: 2020,
   mileage: 12000,
 );
-const _serviceOfflineNotice =
-    'Offline · account service unavailable; local features available';
+const _serviceUnavailableNotice =
+    'Online · account service unavailable; local features available';
 
 class _RemoteAuth
     implements
@@ -134,7 +134,7 @@ void main() {
   sqfliteFfiInit();
 
   testWidgets(
-    'service outage updates the banner and preserves local customer routes',
+    'service outage does not replay the online banner and preserves local routes',
     (tester) async {
       tester.view.physicalSize = const Size(412, 915);
       tester.view.devicePixelRatio = 1;
@@ -148,12 +148,14 @@ void main() {
         await tester.pumpAndSettle();
         expect(app.offlineMode, isFalse);
 
-        // This event alone must update the UI even though the checker stays online.
+        // Account checks update state without announcing an internet reconnection.
         auth.setOffline(true);
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 100));
         expect(internet.online, isTrue);
         expect(app.offlineMode, isTrue);
-        expect(find.text(_serviceOfflineNotice), findsOneWidget);
+        expect(find.textContaining('Online ·'), findsNothing);
+        expect(find.textContaining('Offline ·'), findsNothing);
         expect(app.user, same(_account));
         expect(app.selectedVehicle?.id, _vehicle.id);
 
@@ -194,7 +196,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(auth.revalidations, 1);
       expect(app.offlineMode, isFalse);
-      expect(find.text(_serviceOfflineNotice), findsNothing);
+      expect(find.text(_serviceUnavailableNotice), findsNothing);
       expect(app.user, same(_account));
 
       internet.report(true);
@@ -218,11 +220,13 @@ void main() {
       await tester.pumpWidget(CarCareApp(controller: app));
       await tester.pumpAndSettle();
       internet.report(true);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
 
       expect(auth.revalidations, 1);
       expect(app.offlineMode, isTrue);
-      expect(find.text(_serviceOfflineNotice), findsOneWidget);
+      expect(find.text(_serviceUnavailableNotice), findsOneWidget);
+      expect(find.textContaining('Offline ·'), findsNothing);
       expect(app.user, same(_account));
       expect(app.selectedVehicle?.id, _vehicle.id);
       expect(find.byType(NavigationBar), findsOneWidget);

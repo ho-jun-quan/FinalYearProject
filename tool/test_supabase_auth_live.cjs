@@ -189,13 +189,13 @@ async function runSmoke(config) {
   const nativeLogin = value => request(config, '/auth/v1/token?grant_type=password', 'POST', {email: context.email, password: value});
   try {
     const created = success(await edge('register', {name: identity.name, email: context.email, password: current}), 201, 'Edge registration');
-    check(uuid.test(created.user?.id ?? '') && created.user.email === context.email && !created.session, 'Registration must return only the new disposable user.');
+    check(uuid.test(created.user?.id ?? '') && created.user.email === context.email, 'Registration must return the new disposable user.');
     context.id = created.user.id;
     const linked = state(config, context);
     check(linked?.domainLinked && linked.domainExists && linked.profileExists, 'Registration did not provision the matching domain/profile identity.');
-    pass('Edge registration and Auth/domain/profile provisioning');
+    const initial = session(created, context, 'Automatic signup session');
+    pass('Edge registration provisions Auth/domain/profile and signs in without email activation');
 
-    const initial = session(success(await edge('login', {email: context.email, password: current}), 200, 'Edge login'), context, 'Edge login');
     check(Number(state(config, context)?.apiRevision) > 0, 'The API did not record its verified password check.');
     success(await edge('account', {}, initial.access_token), 200, 'Edge account');
     const beforeRefresh=Number(state(config,context)?.apiRevision);
@@ -218,20 +218,19 @@ async function runSmoke(config) {
     success(await request(config, '/auth/v1/user', 'PUT', {password: next, current_password: current}, ordinary.access_token), 200, 'Native correct current password');
     current = next;
     pass('Native current-password enforcement and password complexity');
-    } else console.log('SKIP hosted native password-policy acceptance: separate Owner-managed provider settings; CarCare API proof remains enforced.');
+    } else console.log('SKIP hosted native password-policy acceptance: separate Owner-managed provider settings; CarCare API live-session checks remain enforced.');
 
     const beforeChange = session(success(await edge('login', {email: context.email, password: current}), 200, 'Edge login after native change'), context, 'Edge new login');
     const nativeBeforeChange = session(success(await nativeLogin(current), 200, 'Native session before Edge change'), context, 'Native session');
     next = password();
-    rejected(await edge('change_password', {current_password: password(), new_password: next}, beforeChange.access_token), 'Edge wrong current password', ['current_password_invalid']);
-    rejected(await edge('change_password', {current_password: current, new_password: 'weak'}, beforeChange.access_token), 'Edge weak new password', ['invalid_password']);
-    let active = session(success(await edge('change_password', {current_password: current, new_password: next}, beforeChange.access_token), 200, 'Edge password change'), context, 'Edge replacement session');
+    rejected(await edge('change_password', {new_password: 'weak'}, beforeChange.access_token), 'Edge weak new password', ['invalid_password']);
+    let active = session(success(await edge('change_password', {new_password: next}, beforeChange.access_token), 200, 'Edge password change'), context, 'Edge replacement session');
     current = next;
     rejected(await edge('account', {}, beforeChange.access_token), 'Revoked Edge access', ['invalid_session']);
     rejected(await edge('refresh', {refresh_token: beforeChange.refresh_token}), 'Revoked Edge refresh', ['invalid_session']);
     rejected(await request(config, '/auth/v1/token?grant_type=refresh_token', 'POST', {refresh_token: nativeBeforeChange.refresh_token}), 'Revoked native refresh');
     success(await edge('account', {}, active.access_token), 200, 'Replacement session');
-    pass('Edge current-password checks, replacement session and old-session revocation');
+    pass('Edge session-authorized password change, replacement session and old-session revocation');
 
     session(success(await edge('login',{email:context.email,password:current}), 200, 'Pre-lockout counter reset'), context, 'API counter reset');
     const revision = Number(state(config, context)?.apiRevision);
@@ -259,10 +258,10 @@ async function runSmoke(config) {
 
     const updated = success(await edge('update_profile', {name: identity.updatedName, email: context.email, phone: null}, active.access_token), 200, 'Profile update');
     check(updated.user?.id === context.id && updated.user.user_metadata?.name === identity.updatedName, 'Profile update returned unexpected identity/name.');
-    success(await edge('delete_account', {password: current}, active.access_token), 200, 'Edge account deletion');
+    success(await edge('delete_account', {}, active.access_token), 200, 'Edge account deletion');
     check(state(config, context) === null, 'Disposable Auth identity remained after Edge deletion.');
     assertNoResidue(config, context);
-    pass('Profile update and password-confirmed Edge account deletion');
+    pass('Profile update and session-authorized Edge account deletion');
     console.log('SKIP recovery delivery/OTP: this runner sends no email; SMTP acceptance remains separate.');
   } catch (error) { failed = error; }
   finally {

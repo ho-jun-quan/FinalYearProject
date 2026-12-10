@@ -446,6 +446,26 @@ void main() {
       await store.synchronize(1);
       var workerActive = true;
       store.canSync = () => !workerActive;
+      await expectLater(
+        store.resolve(1, 'vehicle:car', useCloud: true),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('background monitoring'),
+          ),
+        ),
+      );
+      await expectLater(
+        store.restoreVehicle(1, {}),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            contains('background monitoring'),
+          ),
+        ),
+      );
       await LocalVehicleRepository(local)
           .addEstimatedDistance(1, car.id, 1.75, expectedOdometerRevision: 0);
       final before = session.calls.length;

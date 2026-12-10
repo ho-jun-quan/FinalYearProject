@@ -1,22 +1,34 @@
+import 'package:carcare_mobileapp/l10n/locale_controller.dart';
 import 'package:flutter/material.dart';
+import '../../l10n/localized_errors.dart';
 
 import '../../app/app_controller.dart';
+import 'account_gate.dart';
 import 'auth_repository.dart';
 
-class ProfileScreen extends StatefulWidget {
+class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key, required this.app});
   final AppController app;
   @override
-  State<ProfileScreen> createState() => _ProfileScreenState();
+  Widget build(BuildContext context) => AccountGate(
+    app: app,
+    builder: (_) => _ProfileScreenContent(app: app),
+  );
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
+class _ProfileScreenContent extends StatefulWidget {
+  const _ProfileScreenContent({required this.app});
+  final AppController app;
+  @override
+  State<_ProfileScreenContent> createState() => _ProfileScreenState();
+}
+
+class _ProfileScreenState extends State<_ProfileScreenContent> {
   final _profileForm = GlobalKey<FormState>();
   final _passwordForm = GlobalKey<FormState>();
   late final TextEditingController _name;
   late final TextEditingController _email;
   late final TextEditingController _phone;
-  final _currentPassword = TextEditingController();
   final _newPassword = TextEditingController();
   final _confirmation = TextEditingController();
   bool _busy = false;
@@ -37,14 +49,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _name.dispose();
     _email.dispose();
     _phone.dispose();
-    _currentPassword.dispose();
     _newPassword.dispose();
     _confirmation.dispose();
     super.dispose();
   }
 
-  Future<void> _run(Future<void> Function() operation) async {
+  Future<void> _run(
+    Future<void> Function() operation, {
+    String failureMessage = 'Unable to save your changes. Please try again.',
+  }) async {
     if (_busy) return;
+    final messenger = ScaffoldMessenger.maybeOf(context);
     FocusScope.of(context).unfocus();
     setState(() {
       _busy = true;
@@ -53,11 +68,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
     try {
       await operation();
     } catch (error) {
+      final message = error is AuthException ? localizedError(error) : failureMessage;
+      // Errors must remain visible while scrolled to Delete account, and after
+      // session invalidation closes this route. Capture the app messenger above.
+      if (messenger != null && messenger.mounted) {
+        messenger.hideCurrentSnackBar();
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(message),
+            duration: const Duration(seconds: 8),
+          ),
+        );
+      }
       if (mounted) {
         setState(() {
-          _error = error is AuthException
-              ? error.message
-              : 'Unable to save your changes. Please try again.';
+          _error = message;
         });
       }
     } finally {
@@ -96,11 +121,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _changePassword() async {
     if (!(_passwordForm.currentState?.validate() ?? false)) return;
     await _run(() async {
-      await widget.app.auth.changePassword(
-        _currentPassword.text,
-        _newPassword.text,
-      );
-      _currentPassword.clear();
+      await widget.app.auth.changePassword(_newPassword.text);
       _newPassword.clear();
       _confirmation.clear();
       _notice(
@@ -115,15 +136,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
   });
 
   Future<void> _deleteAccount() async {
-    final password = await showDialog<String>(
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (_) => _DeleteAccountDialog(remote: _remote),
     );
-    if (password == null || !mounted) return;
+    if (confirmed != true || !mounted) return;
     await _run(() async {
-      await widget.app.deleteAccount(password);
+      await widget.app.deleteAccount();
       if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
-    });
+    }, failureMessage: 'Unable to delete your account. Please try again.');
   }
 
   Widget _passwordInput(
@@ -142,18 +163,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
     autocorrect: false,
     enableSuggestions: false,
     validator: validator,
-    autofillHints: [
-      controller == _currentPassword
-          ? AutofillHints.password
-          : AutofillHints.newPassword,
-    ],
+    autofillHints: const [AutofillHints.newPassword],
   );
 
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('My profile')),
+      appBar: AppBar(title: const LocalizedText('My profile')),
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
@@ -184,7 +202,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                   const SizedBox(height: 16),
                 ],
-                Text('Account details', style: theme.textTheme.titleLarge),
+                LocalizedText('Account details', style: theme.textTheme.titleLarge),
                 const SizedBox(height: 8),
                 Text(
                   _remote
@@ -200,26 +218,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       TextFormField(
                         controller: _name,
                         enabled: !_busy,
-                        decoration: const InputDecoration(
-                          labelText: 'Full name',
+                        decoration: InputDecoration(
+                          labelText: CarCareLocale.text('Full name'),
                           border: OutlineInputBorder(),
                         ),
                         autofillHints: const [AutofillHints.name],
                         textInputAction: TextInputAction.next,
-                        validator: AuthValidation.name,
+                        validator: localizedValidator(AuthValidation.name),
                       ),
                       const SizedBox(height: 16),
                       TextFormField(
                         controller: _email,
                         enabled: !_busy,
-                        decoration: const InputDecoration(
-                          labelText: 'Email address',
-                          border: OutlineInputBorder(),
+                        decoration: InputDecoration(
+                          labelText: CarCareLocale.text('Email address'),
+                          border: const OutlineInputBorder(),
                         ),
                         keyboardType: TextInputType.emailAddress,
                         autocorrect: false,
                         autofillHints: const [AutofillHints.email],
-                        validator: AuthValidation.email,
+                        validator: localizedValidator(AuthValidation.email),
                       ),
                       const SizedBox(height: 16),
                       if (widget.app.auth is RemoteContactProfile) ...[
@@ -227,8 +245,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           controller: _phone,
                           enabled: !_busy,
                           keyboardType: TextInputType.phone,
-                          decoration: const InputDecoration(
-                            labelText: 'Phone (optional)',
+                          decoration: InputDecoration(
+                            labelText: CarCareLocale.text('Phone (optional)'),
                             border: OutlineInputBorder(),
                           ),
                           validator: (value) =>
@@ -241,7 +259,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       FilledButton.icon(
                         onPressed: _busy ? null : _saveProfile,
                         icon: const Icon(Icons.save_outlined),
-                        label: const Text('Save profile'),
+                        label: const LocalizedText('Save profile'),
                       ),
                     ],
                   ),
@@ -249,9 +267,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const SizedBox(height: 28),
                 const Divider(),
                 const SizedBox(height: 16),
-                Text('Change password', style: theme.textTheme.titleLarge),
+                LocalizedText('Change password', style: theme.textTheme.titleLarge),
                 const SizedBox(height: 8),
-                const Text(
+                const LocalizedText(
                   'Choose a different password with uppercase and lowercase letters, a number and a symbol.',
                 ),
                 const SizedBox(height: 20),
@@ -261,14 +279,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _passwordInput(
-                          _currentPassword,
-                          'Current password',
-                          (value) => value == null || value.isEmpty
-                              ? 'Enter your current password.'
-                              : null,
-                        ),
-                        const SizedBox(height: 16),
                         _passwordInput(
                           _newPassword,
                           'New password',
@@ -282,14 +292,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               value == null ||
                                   value.isEmpty ||
                                   value != _newPassword.text
-                              ? 'Passwords must match.'
+                              ? CarCareLocale.text('Passwords must match.')
                               : null,
                         ),
                         const SizedBox(height: 16),
                         OutlinedButton.icon(
                           onPressed: _busy ? null : _changePassword,
                           icon: const Icon(Icons.lock_reset),
-                          label: const Text('Change password'),
+                          label: const LocalizedText('Change password'),
                         ),
                       ],
                     ),
@@ -301,7 +311,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 OutlinedButton.icon(
                   onPressed: _busy ? null : _logout,
                   icon: const Icon(Icons.logout),
-                  label: const Text('Sign out'),
+                  label: const LocalizedText('Sign out'),
                 ),
                 const SizedBox(height: 12),
                 TextButton.icon(
@@ -316,7 +326,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 const SizedBox(height: 16),
                 if (!_remote)
-                  const Text(
+                  const LocalizedText(
                     'Email verification and password recovery are unavailable until a real email service is configured.',
                     textAlign: TextAlign.center,
                   ),
@@ -337,75 +347,45 @@ class _DeleteAccountDialog extends StatefulWidget {
 }
 
 class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
-  final _password = TextEditingController();
-  final _form = GlobalKey<FormState>();
   bool _understood = false;
-  @override
-  void dispose() {
-    _password.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(widget.remote ? 'Delete account?' : 'Delete local account?'),
     content: SingleChildScrollView(
-      child: Form(
-        key: _form,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              widget.remote
-                  ? 'This permanently deletes your online account and profile. This account\'s vehicles, service history, diagnostic history, booking drafts and preferences on this device will also be deleted. Other accounts are not affected.'
-                  : 'This permanently deletes this account and its vehicles, service history, diagnostic history, bookings and preferences from this device. Other accounts are not affected.',
-            ),
-            const SizedBox(height: 16),
-            TextFormField(
-              controller: _password,
-              obscureText: true,
-              autofocus: true,
-              decoration: const InputDecoration(
-                labelText: 'Current password',
-                border: OutlineInputBorder(),
-              ),
-              autocorrect: false,
-              enableSuggestions: false,
-              validator: (value) => value == null || value.isEmpty
-                  ? 'Enter your current password.'
-                  : null,
-            ),
-            CheckboxListTile(
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              value: _understood,
-              title: const Text('I understand this cannot be undone.'),
-              onChanged: (value) => setState(() {
-                _understood = value ?? false;
-              }),
-            ),
-          ],
-        ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            widget.remote
+                ? 'This permanently deletes your online account and profile. This account\'s vehicles, service history, diagnostic history, booking drafts and preferences on this device will also be deleted. Other accounts are not affected.'
+                : 'This permanently deletes this account and its vehicles, service history, diagnostic history, bookings and preferences from this device. Other accounts are not affected.',
+          ),
+          const SizedBox(height: 16),
+          CheckboxListTile(
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            value: _understood,
+            title: const LocalizedText('I understand this cannot be undone.'),
+            onChanged: (value) => setState(() {
+              _understood = value ?? false;
+            }),
+          ),
+        ],
       ),
     ),
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Keep account'),
+        child: const LocalizedText('Keep account'),
       ),
       FilledButton(
         style: FilledButton.styleFrom(
           backgroundColor: Theme.of(context).colorScheme.error,
         ),
-        onPressed: !_understood
-            ? null
-            : () {
-                if (_form.currentState?.validate() ?? false) {
-                  Navigator.pop(context, _password.text);
-                }
-              },
-        child: const Text('Delete account'),
+        onPressed: !_understood ? null : () => Navigator.pop(context, true),
+        child: const LocalizedText('Delete account'),
       ),
     ],
   );

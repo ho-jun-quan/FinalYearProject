@@ -1,4 +1,4 @@
-FROM ./carcare-rpm-q4_k_m.gguf
+FROM ./carcare-vehicle-chat-q4_k_m.gguf
 TEMPLATE """{{ range .Messages }}<|im_start|>{{ .Role }}
 {{ .Content }}<|im_end|>
 {{ end }}<|im_start|>assistant
@@ -6,4 +6,4 @@ TEMPLATE """{{ range .Messages }}<|im_start|>{{ .Role }}
 PARAMETER stop <|im_end|>
 PARAMETER stop <|im_start|>
 PARAMETER temperature 0
-PARAMETER num_ctx 2048
+PARAMETER num_ctx 4096

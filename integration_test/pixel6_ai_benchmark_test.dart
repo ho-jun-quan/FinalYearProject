@@ -72,7 +72,7 @@ void main() {
       binding.reportData = {
         'device': status.deviceModel,
         'runtime': 'local-llama.cpp',
-        'model': 'carcare-rpm-q4-v1',
+        'model': 'carcare-vehicle-chat-q4-v1',
         'installed_before_run': status.installed,
         'startup_ms': startup,
         'cached_reload_ms': watch.elapsedMilliseconds,

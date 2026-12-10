@@ -1,0 +1,49 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "answer",
+    "intent",
+    "focus",
+    "evidence_ids",
+    "needs_clarification"
+  ],
+  "properties": {
+    "answer": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1400
+    },
+    "intent": {
+      "type": "string",
+      "enum": [
+        "definition",
+        "causes",
+        "symptoms",
+        "warning",
+        "reading",
+        "maintenance",
+        "clarify",
+        "unsupported",
+        "refuse",
+        "urgent"
+      ]
+    },
+    "focus": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "evidence_ids": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    },
+    "needs_clarification": {
+      "type": "boolean"
+    }
+  }
+}

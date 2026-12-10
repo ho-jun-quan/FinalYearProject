@@ -1,0 +1,23 @@
+Fix CarCare's mobile activation-email flow by extending the existing WORKSHOP verification system. Reuse its EmailService/Nodemailer transport, SMTP configuration, sender, template styling, and browser UI where compatible. Do not introduce another mail provider, SMTP account, or parallel mailer. Inspect current source before changing anything; avoid broad audits, unrelated refactors, repeated scans, or full suites unless required by a failure.
+
+Keep customer identity handling correct: workshop verification updates staff/workshop records; customer activation must update the matching Supabase Auth identity and public.users profile through the reviewed customer contract. Reuse the existing initialized privileged database client where suitable; an anonymous/mock client cannot replace the required admin access. Customer tokens must remain expiring/single-use and out of logs/responses. The local workshop code can return success with a console-only link when SMTP is absent: never inherit that fallback for customers or treat workshop success as proof of delivery. If shared SMTP already works, reuse it without asking for replacement credentials.
+
+Targets
+- Supabase: https://mlfsrtmeohqcoxewcbks.supabase.co
+- Portal: https://jun-hp-server.tail56f9fc.ts.net
+- Edge-only CARCARE_CUSTOMER_VERIFICATION_API_URL: portal origin + /api
+
+Latest supplied server evidence (3 Dec 2026)
+- Sanitized diagnostics are deployed; focused tests passed 9/9, backend build passed, PM2 is online, and health returns 200.
+- One synthetic resend returned 503 VERIFICATION_UNAVAILABLE with diagnostic: "Supabase admin client is unavailable; check server configuration." Do not repeat synthetic requests until admin initialization is corrected.
+- Earlier inspection found client-account v4 lacked verification support; current migration/Edge deployment remains unconfirmed. Compare against current source before merging.
+- Flutter already uses client-account correctly. Its misleading missing-delivery-status message was fixed. No real mailbox delivery was tested.
+
+Do, in order
+1. Resolve the confirmed admin-client configuration failure using existing secure server configuration. Report variable presence and project/origin matches only; never expose values. Reuse workshop SMTP settings and verify real delivery. After admin initialization, make one synthetic resend; inspect matching sanitized diagnostics only if it fails. Stop if server access or credentials are unavailable.
+2. Merge existing verification code into the latest deployed backend. The supplied mobile-verification-backend-20261202.zip predates newer password-change/deletion repairs: preserve those repairs; never redeploy the old bundle wholesale. Follow the coordinated release checklist; establish working email infrastructure before enforcing gates on existing customers. Deploy only within existing authorization; report access blockers precisely.
+3. Ensure register creates an unconfirmed Auth identity plus matching pending public.users profile, then requests portal email server-to-server. Return pending_verification, verificationRequired, truthful verificationEmailSent/error fields, and no approved session. Support public {"action":"resend_verification","email":"..."}, generic acceptance, and server throttling: 60 seconds / five attempts per rolling hour.
+4. Preserve existing users/data, suspension/approval rules, three-failure/15-minute lockout, and session/refresh/recovery/protected-route gates. Handle old auto-confirmed accounts through the documented activation policy; never bulk-verify or require duplicate registration. Keep secrets/tokens out of Flutter/logs; Flutter must not call the portal directly. Activation remains browser-only, with an expiring single-use token; afterward use normal Edge-approved login.
+
+Validate and report briefly
+Run focused affected tests. With a disposable account and controlled mailbox, verify pending signup -> blocked login -> actual email received -> browser activation -> approved login; check resend throttling and token reuse. If SMTP accepts but mail is absent, inspect delivery/bounce/suppression records and sender authentication. Report cause, deployed revisions/migrations, test results, actual mailbox receipt (yes/no/not tested), and remaining blockers. HTTP 202 is not delivery proof. Stop when fixed and verified, or when a specific access/credential blocker prevents progress.

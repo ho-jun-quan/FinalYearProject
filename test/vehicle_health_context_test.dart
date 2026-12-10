@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:carcare_mobileapp/features/diagnostics/telemetry_repository.dart';
+import 'package:carcare_mobileapp/features/diagnostics/dtc_catalog.dart';
 import 'package:carcare_mobileapp/features/health/vehicle_context.dart';
 import 'package:carcare_mobileapp/features/maintenance/maintenance.dart';
 import 'package:carcare_mobileapp/features/vehicles/vehicles.dart';
@@ -9,6 +10,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/memory_record_store.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(DtcCatalog.load);
   final now = DateTime.utc(2026, 11, 8, 12);
   late MemoryRecordStore store;
   late LocalVehicleRepository vehicles;

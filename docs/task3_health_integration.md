@@ -1,9 +1,53 @@
 # Task 3 vehicle-health integration
 
+> **3 December 2026:** The RPM-only model below has been replaced by the
+> [updated vehicle-chat model](vehicle_chat_model_update.md). The old scope
+> restrictions and benchmark numbers below are historical.
+
 This change extends the existing vehicle, OBD2, maintenance, health and SQLite
 repositories. It adds the **AI Health Summary** route and vehicle-focused chat;
 the existing recorded-RPM explanation remains accessible from that page.
 No database migration or replacement of existing modules is required.
+
+## Sentence-based health response and ChatML preview
+
+The summary now leads with a readable, selectable **CarCare response** in short
+paragraphs. It explains recorded DTCs, RPM/fuel, mileage and appropriate next steps;
+timestamps remain visible and technical sections are under **Review recorded
+details**. Unknown active-code status, old readings, unsupported PIDs and absent
+data retain their original limitations.
+
+**ChatML prompt preview** accepts the supplied system/user format with either
+`[im_start]` / `[im_end]` shorthand or canonical Qwen `<|im_start|>` /
+`<|im_end|>` markers. **Use recorded data** fills it from the selected vehicle.
+**Preview response** validates the data and displays a separate explanation of
+manually supplied facts. It accepts an optional assistant example but never uses
+that example as evidence. It cannot change recorded telemetry or chat history.
+Changed system instructions, nested/extra roles, unknown fields, invalid units or
+measurements and malformed codes are rejected. Preview state clears on vehicle or
+account changes.
+
+The paragraph renderer uses the supplied facts and existing local DTC catalog.
+It does not submit a broad diagnostic prompt to the RPM-only model. The existing
+native/Ollama inference contract, trained chat template, model guard and optional
+RPM explanation remain unchanged. A model capable of generating broader vehicle
+analysis still needs a reviewed training/export contract.
+
+Implementation: [paragraphs and prompt validation](../lib/features/health/health_narrative.dart),
+[summary UI](../lib/features/health/health_screen.dart),
+[unit tests](../test/health_narrative_test.dart) and
+[widget tests](../test/health_summary_widget_test.dart).
+
+Validation for this presentation update: `flutter analyze --no-pub` found no
+issues and `flutter test --no-pub` passed all 434 tests, including the 13 focused
+narrative/screen tests. The earlier Pixel 6 measurements below describe the model
+probe; they were not rerun for this presentation-only change.
+The updated arm64 release APK also built successfully (428,252,788 bytes,
+408.4 MiB). Use `flutter build apk --release --target-platform android-arm64`
+after testing so this SDK regenerates release plugin registration; `--no-pub`
+can leave a stale test-plugin registrant. This machine completed the build with
+a temporary 2 GiB Gradle heap and two workers after the default daemon ran out
+of native memory. No project dependency or Gradle settings were changed.
 
 ## Model scope and acceptance limits
 
@@ -178,9 +222,9 @@ Pre-existing worktree changes were preserved.
 | Check | Result |
 | --- | --- |
 | `flutter analyze --no-pub` | Passed; no issues found |
-| `flutter test --no-pub` | Passed; all 327 unit/widget tests, 0 failures |
+| `flutter test --no-pub` | Passed; latest run 434 unit/widget tests, 0 failures |
 | Android arm64 debug APK | Passed; JNI/C++ and Kotlin bridge compiled |
-| Final Android arm64 release APK | Passed; 408.2 MB, arm64, final rebuild 121.2 seconds |
+| Final Android arm64 release APK | Passed; latest narrative update 408.4 MiB, arm64, successful build 93.7 seconds |
 | Targeted whitespace/diff check and report links | Passed |
 | Physical Pixel 6 | Profile native inference, cancellation, unload/reload passed; complete measurements below |
 | Live Ollama | Smoke test not run; transport covered with HTTP doubles |

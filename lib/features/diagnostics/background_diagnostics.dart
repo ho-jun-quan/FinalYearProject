@@ -1,6 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../../l10n/locale_controller.dart';
+import '../../l10n/diagnostic_localization.dart';
+
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 
 import '../../core/storage/local_database.dart';
@@ -8,6 +11,7 @@ import '../../core/storage/record_store.dart';
 import '../settings/notifications.dart';
 import '../settings/preferences.dart';
 import 'diagnostics_monitor.dart';
+import 'dtc_catalog.dart';
 import 'fault_notifications.dart';
 import 'telemetry_repository.dart';
 
@@ -23,11 +27,14 @@ class CarCareDiagnosticsTask extends TaskHandler {
   DiagnosticsMonitor? _monitor;
   int? _ownerId;
   String? _vehicleId;
+  String? _runId;
   DateTime _lastSent = DateTime.fromMillisecondsSinceEpoch(0);
   Map<String, Object?>? _lastSnapshot;
   Future<void>? _startup;
+  late final _binding = _loadBinding();
   Future<void>? _shutdownFuture;
   bool _stopping = false;
+  Map<String, int> _servicePresented = {};
 
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
@@ -35,7 +42,7 @@ class CarCareDiagnosticsTask extends TaskHandler {
       final startup = _startup = _start();
       await startup;
     } catch (failure) {
-      _sendStopped('Background monitoring failed: $failure');
+      _sendStopped(error: 'Background monitoring failed: $failure');
       try {
         await _shutdown();
       } finally {
@@ -44,14 +51,15 @@ class CarCareDiagnosticsTask extends TaskHandler {
     }
   }
 
-  Future<void> _start() async {
+  Future<Map<String, dynamic>?> _loadBinding() async {
     final encoded = await FlutterForegroundTask.getData<String>(
       key: DiagnosticsMonitor.bindingKey,
     );
-    if (_stopping) return;
-    final binding = encoded == null
-        ? null
-        : jsonDecode(encoded) as Map<String, dynamic>;
+    return encoded == null ? null : jsonDecode(encoded) as Map<String, dynamic>;
+  }
+
+  Future<void> _start() async {
+    final binding = await _binding;
     if (binding == null ||
         binding['ownerId'] is! int ||
         binding['vehicleId'] is! String) {
@@ -59,8 +67,16 @@ class CarCareDiagnosticsTask extends TaskHandler {
     }
     final ownerId = _ownerId = binding['ownerId'] as int;
     final vehicleId = _vehicleId = binding['vehicleId'] as String;
-    final database = _database = LocalDatabase();
+    _runId = binding['runId'] as String?;
+    if (_stopping) return;
+    // Android sqflite shares single-instance handles across Flutter engines.
+    // Closing this worker must not invalidate the UI engine's handle.
+    final database = _database = LocalDatabase(singleInstance: false);
     final store = SqliteRecordStore(database);
+    final initialPreferences = await LocalPreferencesRepository(store)
+        .load(ownerId);
+    CarCareLocale.set(initialPreferences.language);
+    await DtcCatalog.load();
     final monitor = _monitor = DiagnosticsMonitor(
       telemetry: TelemetryRepository(store),
       backgroundWorker: true,
@@ -77,6 +93,7 @@ class CarCareDiagnosticsTask extends TaskHandler {
         );
         final preferences = await LocalPreferencesRepository(store)
             .load(ownerId);
+        CarCareLocale.set(preferences.language);
         if (severe || preferences.notifications) {
           await FaultNotifications.show(title, body, severe: severe);
         }
@@ -118,7 +135,7 @@ class CarCareDiagnosticsTask extends TaskHandler {
     }
     _lastSent = now;
     _lastSnapshot = snapshot;
-    FlutterForegroundTask.sendDataToMain(snapshot);
+    FlutterForegroundTask.sendDataToMain({...snapshot, 'runId': _runId});
   }
 
   @override
@@ -127,20 +144,19 @@ class CarCareDiagnosticsTask extends TaskHandler {
     _send(force: true);
     final monitor = _monitor;
     if (monitor != null) {
-      unawaited(
-        FlutterForegroundTask.updateService(
-          notificationTitle: monitor.severeFault
-              ? 'Severe fault — stop safely'
-              : 'CarCare scanner monitoring',
-          notificationText: monitor.error ?? monitor.controller.state,
-        ),
-      );
+      unawaited(_updateServiceNotification(monitor));
     }
   }
 
   @override
   void onReceiveData(Object data) {
     if (data is! Map) return;
+    if (data['action'] == 'locale' && data['language'] is String) {
+      CarCareLocale.set(data['language'] as String);
+      final monitor = _monitor;
+      if (monitor != null) unawaited(_updateServiceNotification(monitor));
+      return;
+    }
     if (data['action'] == 'shutdown' && data['token'] is String) {
       unawaited(_acknowledgeShutdown(data['token'] as String));
       return;
@@ -148,8 +164,39 @@ class CarCareDiagnosticsTask extends TaskHandler {
     if (_stopping) return;
     if (data['action'] == 'scan') unawaited(_monitor?.retrieveDtcs());
     if (data['action'] == 'acknowledge') {
-      unawaited(_monitor?.acknowledgeFault());
+      unawaited(
+        _monitor?.acknowledgeFault(
+          presented: Map<String, int>.from(data['presented'] as Map? ?? {}),
+        ),
+      );
     }
+  }
+
+  Future<void> _updateServiceNotification(DiagnosticsMonitor monitor) async {
+    final shown = monitor.presentedCriticalFaults;
+    await FlutterForegroundTask.updateService(
+      notificationTitle: CarCareLocale.text(
+        monitor.severeFault
+            ? 'Critical vehicle fault'
+            : 'CarCare scanner monitoring',
+      ),
+      notificationText: localizedDiagnostic(
+        monitor.severeFault
+            ? monitor.criticalAlertText
+            : CarCareLocale.text(monitor.error ?? monitor.controller.state),
+      ),
+      notificationButtons: [
+        NotificationButton(
+          id: 'stop',
+          text: CarCareLocale.text('Stop monitoring'),
+        ),
+        NotificationButton(
+          id: 'acknowledge',
+          text: CarCareLocale.text('Silence alert'),
+        ),
+      ],
+    );
+    _servicePresented = shown;
   }
 
   Future<void> _acknowledgeShutdown(String token) async {
@@ -207,26 +254,38 @@ class CarCareDiagnosticsTask extends TaskHandler {
   void onNotificationButtonPressed(String id) {
     if (id == 'stop') unawaited(_stopFromNotification());
     if (id == 'acknowledge' && !_stopping) {
-      unawaited(_monitor?.acknowledgeFault());
+      unawaited(_monitor?.acknowledgeFault(presented: _servicePresented));
     }
   }
 
   Future<void> _stopFromNotification() async {
     try {
+      final owner = (await _binding)?['ownerId'];
+      if (owner is int) {
+        await DiagnosticsMonitor.forgetBackgroundPreference(owner);
+      }
       await _shutdown();
-      _sendStopped();
+      _sendStopped(disabled: true);
       await FlutterForegroundTask.stopService();
     } catch (failure) {
-      _sendStopped('Monitoring shutdown failed: $failure');
+      FlutterForegroundTask.sendDataToMain({
+        'runId': _runId,
+        'ownerId': _ownerId,
+        'vehicleId': _vehicleId,
+        'stopError': 'Monitoring shutdown failed: $failure',
+      });
     }
   }
 
-  void _sendStopped([String? error]) => FlutterForegroundTask.sendDataToMain({
-    'ownerId': _ownerId,
-    'vehicleId': _vehicleId,
-    'stopped': true,
-    'error': ?error,
-  });
+  void _sendStopped({String? error, bool disabled = false}) =>
+      FlutterForegroundTask.sendDataToMain({
+        'runId': _runId,
+        'ownerId': _ownerId,
+        'vehicleId': _vehicleId,
+        'stopped': true,
+        'disabled': disabled,
+        'error': ?error,
+      });
 
   @override
   Future<void> onDestroy(DateTime timestamp, bool isTimeout) async {
@@ -234,7 +293,7 @@ class CarCareDiagnosticsTask extends TaskHandler {
       await _shutdown();
       _sendStopped();
     } catch (failure) {
-      _sendStopped('Background shutdown failed: $failure');
+      _sendStopped(error: 'Background shutdown failed: $failure');
       rethrow;
     }
   }

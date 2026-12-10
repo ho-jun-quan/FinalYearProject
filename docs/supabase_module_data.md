@@ -8,14 +8,14 @@ Vehicle forms, maintenance, health context and the foreground scanner read the
 same account-scoped SQLite cache. Edits and their upload intents commit in one
 SQLite transaction; outages leave local functions available.
 
-The eighth migration and `client-data` function are deployed to the linked
+The data/restore migrations and `client-data` function are deployed to the linked
 hosted project. The scoped live data lifecycle passed locally and on hosted
 Supabase, including confirmation that all disposable test data was removed.
 
 | Mobile function | Supabase source | Access |
 |---|---|---|
 | Registration, login, profile, password, deletion and recovery | `auth.users`, `public.users`, `client_profiles`, private identity/session tables | Existing `client-account` API; passwords remain hashed only in Auth |
-| Vehicle registration, editing and mileage | `vehicles` | Read/create/update/archive through `client-data` |
+| Vehicle registration, editing and mileage | `vehicles` | Read/create/update/archive/restore through `client-data` |
 | Live and recorded diagnostic context | `vehicles.telemetry` | Latest successful reading per metric, with its original observation timestamp |
 | Fault scans, cleared faults and recurrences | `diagnostic_trouble_codes` | Successful scans update native unresolved/resolved rows; an old scan cannot reopen a newer cleared fault |
 | Fault descriptions and workshop checks | `dtc_protocol_templates` | Cached descriptions, severity, category and default tasks; offline catalog remains available |
@@ -51,7 +51,9 @@ reading merely because it was downloaded.
   device local time. Interval mileage thresholds use kilometres and time
   thresholds use days, matching the existing maintenance module.
 - Vehicle removal archives the cloud link, preserving workshop appointments,
-  checklists and tasks. Account deletion still cleans up the exact owner's data.
+  checklists and tasks. **Cloud sync → Archived vehicles → Restore** recovers
+  the original vehicle identity, plate and maintenance history. Account deletion
+  still cleans up the exact owner's data.
   Native deletions and ownership transfers produce cache removal markers.
 - The Android background engine persists its readings locally. Cloud imports
   pause while that engine owns the scanner database; synchronization discovers
@@ -60,7 +62,8 @@ reading merely because it was downloaded.
 - Booking and emergency drafts remain local until explicitly submitted. Cloud
   synchronization never dispatches a draft or grants location consent.
 
-FR1.1.4 and FR1.1.5 remain excluded. Workshop enablement, coordinates, slots and
+Customer [email activation](supabase_accounts.md) now gates cloud access in the
+new source; coordinated backend/portal deployment is pending. Workshop enablement, coordinates, slots and
 staff Auth links still require real operator-supplied data; see
 [provisioning](supabase_provisioning.md). Native Auth policy/SMTP operator tasks
 are described in [runtime setup](supabase_runtime_setup.md).
@@ -72,6 +75,9 @@ after the existing seven migrations. It extends compatibility views, adds the
 history/link/receipt tables and service-only data functions, and makes booking
 snapshots preserve independently synchronized mileage/telemetry. Existing portal
 rows and enum labels are retained. Never execute the reference schema file.
+Apply the [archive restoration follow-up](../supabase/migrations/202611110004_restore_archived_vehicles.sql)
+next. It includes native row locks before version checks so workshop changes
+cannot race an older mobile update.
 
 ```powershell
 npx supabase db push --remote --skip-vault --yes
@@ -95,9 +101,9 @@ Validation entry points:
   background change discovery and actual SQLite rollback/round trip.
 - [Gateway tests](../supabase/tests/client_data.test.mts): identity binding,
   payload validation, ownership errors, private-field rejection and body limits.
-- [Schema matrix](../tool/test_portal_sql.cjs): eight migrations across six fresh,
+- [Schema matrix](../tool/test_portal_sql.cjs): nine migrations across six fresh,
   quoted/folded and emergency-enum variants, including native table persistence,
-  task progress, conflict detection, transfers, archives and account cleanup.
+  task progress, conflict detection, transfers, archive restoration and account cleanup.
 - [Live data test](../tool/test_supabase_data_live.cjs): use
   `node tool/test_supabase_data_live.cjs --target local` or `--target hosted`.
   It creates only a uniquely named disposable account, exercises its own data,

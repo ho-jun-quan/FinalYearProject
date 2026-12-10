@@ -1,0 +1,23 @@
+{
+  "created_utc": "2026-12-03T04:24:55.973215+00:00",
+  "base_model": "Qwen/Qwen2.5-0.5B-Instruct",
+  "base_revision": "7ae557604adf67be50417f59c2c2f167def9a775",
+  "output_contract": "vehicle-chat-v1",
+  "training_metadata_sha256": "a2f02a92669e29fea5e9970a23ff9ec8d37c90089a37df4c07cb808abf3d9d56",
+  "adapter_sha256": "f6491ac5dc616f7243dab80b0ddf1fa12822dc57a1a0768a86869a128f077e48",
+  "merge": "Original unquantized base reloaded as FP32 on CPU; merged then saved as FP16",
+  "chat_template_sha256": "cd8e9439f0570856fd70470bf8889ebd8b5d1107207f67a5efb46e342330527f",
+  "files": {
+    "base-model-card.md": "b19c806a904db6dc878a0462e70b551f6b7ac78dfbb88c2eb966ca2b9109ae15",
+    "chat_template.jinja": "8aa40ce145adb73cb3a75194dc0224702a95850ec5275cabb728496bbd749fc6",
+    "config.json": "a4fbd5c8e41837a64482b15a557beaeb9e37a08ab810908b76e387fe4e5b1751",
+    "generation_config.json": "ae1a2e7a231246f5dc7efbfbf67d205a41a0ed9e91601891de775f48564f68b5",
+    "LICENSE": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+    "model.safetensors": "623ac4b2ee7ad1eb640abfe6a545576f7229cfead6e12b26a239e71a16b0b6ed",
+    "model_output.schema.json": "9d1912136bbdf0545acdf43491aada4aeb7e82a2184003821473a3b559203848",
+    "reference_catalog.json": "552a8bd5687f93a19524e562fa2a38fe2d7ac234efb4127a54a15c9033d3c90d",
+    "system_prompt.txt": "ed425175e752c4b5d3d02d020a4250c1b3c863b859c689e098bc6778b5f76f73",
+    "tokenizer.json": "6b4360dd6a184650ffc48056c2569bc603f896c5adfe94b10f1c79f809638aa5",
+    "tokenizer_config.json": "d0a2ce343be1e8605578c612348842fedb69592bae0d568992038c053e0c6f5e"
+  }
+}

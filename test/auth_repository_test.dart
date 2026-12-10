@@ -54,7 +54,12 @@ void main() {
         reason: 'Registration is not email verification or login.',
       );
       final db = await database.database;
-      final users = await db.query('users', orderBy: 'id');
+      final users = await db.query(
+        'users',
+        where: 'id != ?',
+        whereArgs: [LocalDatabase.guestOwnerId],
+        orderBy: 'id',
+      );
       expect(users.first['password_hash'], isNot(password));
       expect(users.first['password_hash'], isNot(users.last['password_hash']));
       expect(users.first['password_salt'], isNot(users.last['password_salt']));
@@ -108,7 +113,11 @@ void main() {
       )).email,
       'owner@example.com',
     );
-    final row = (await (await database.database).query('users')).single;
+    final row = (await (await database.database).query(
+      'users',
+      where: 'id != ?',
+      whereArgs: [LocalDatabase.guestOwnerId],
+    )).single;
     expect(row['failed_attempts'], 0);
     expect(row['lockout_until'], isNull);
   });
@@ -152,15 +161,15 @@ void main() {
     },
   );
 
-  test('password changes require current password, rotate sessions and reject old password', () async {
+  test('password changes use the signed-in account, rotate sessions and reject old password', () async {
     final account = await register();
     await auth.login(account.email, password, rememberMe: true);
     final oldToken = tokens.token!;
     await expectLater(
-      auth.changePassword('Incorrect!1', 'Changed!2026'),
+      auth.changePassword(password),
       throwsA(isA<AuthException>()),
     );
-    await auth.changePassword(password, 'Changed!2026');
+    await auth.changePassword('Changed!2026');
     expect(tokens.token, isNot(oldToken));
     expect(auth.currentUser?.id, account.id);
     final oldTokens = MemorySessionTokenStore()..token = oldToken;
@@ -210,11 +219,7 @@ void main() {
       (await records.list(other.id, 'vehicle')).single['model'],
       'Other car',
     );
-    await expectLater(
-      auth.deleteAccount('Wrong!2026'),
-      throwsA(isA<AuthException>()),
-    );
-    await auth.deleteAccount(password);
+    await auth.deleteAccount();
     expect(auth.currentUser, isNull);
     expect(tokens.token, isNull);
     expect(await records.list(account.id, 'vehicle'), isEmpty);
@@ -232,7 +237,14 @@ void main() {
       ),
       isEmpty,
     );
-    expect((await db.query('users')).single['id'], other.id);
+    expect(
+      (await db.query(
+        'users',
+        where: 'id != ?',
+        whereArgs: [LocalDatabase.guestOwnerId],
+      )).single['id'],
+      other.id,
+    );
   });
 
   test('vehicle removal deletes owned linked data without touching another account', () async {

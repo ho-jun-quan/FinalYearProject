@@ -173,7 +173,7 @@ class MethodChannelQwenRuntime implements ManagedQwenRuntime {
     required String requestId,
     int maxTokens = 128,
   }) async {
-    if (maxTokens < 1 || maxTokens > 128 || requestId.isEmpty) {
+    if (maxTokens < 1 || maxTokens > 512 || requestId.isEmpty) {
       throw ArgumentError('Invalid explanation request');
     }
     if (_activeRequest != null) await cancel(_activeRequest);

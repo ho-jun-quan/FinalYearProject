@@ -1,16 +1,28 @@
+import 'package:carcare_mobileapp/l10n/locale_controller.dart';
 import 'package:flutter/material.dart';
 
 import '../../app/app_controller.dart';
+import '../auth/account_gate.dart';
 import '../../core/widgets/common.dart';
 
-class CloudSyncScreen extends StatefulWidget {
+class CloudSyncScreen extends StatelessWidget {
   const CloudSyncScreen({super.key, required this.app});
   final AppController app;
   @override
-  State<CloudSyncScreen> createState() => _CloudSyncScreenState();
+  Widget build(BuildContext context) => AccountGate(
+    app: app,
+    builder: (_) => _CloudSyncScreenContent(app: app),
+  );
 }
 
-class _CloudSyncScreenState extends State<CloudSyncScreen> {
+class _CloudSyncScreenContent extends StatefulWidget {
+  const _CloudSyncScreenContent({required this.app});
+  final AppController app;
+  @override
+  State<_CloudSyncScreenContent> createState() => _CloudSyncScreenState();
+}
+
+class _CloudSyncScreenState extends State<_CloudSyncScreenContent> {
   late Future<List<Map<String, Object?>>> _pending = _load();
   late Future<List<Map<String, Object?>>> _archived = _loadArchived();
   bool _wasBusy = false;
@@ -79,15 +91,16 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
     final sync = widget.app.cloudSync!;
     return Scaffold(
-      appBar: AppBar(title: const Text('Cloud sync')),
+      appBar: AppBar(title: const LocalizedText('Cloud sync')),
       body: ListenableBuilder(
         listenable: sync,
         builder: (context, _) => ContentList(
           children: [
             MessageCard(sync.status, icon: Icons.cloud_outlined),
-            const Text(
+            const LocalizedText(
               'Vehicles, service intervals, completed services and recorded diagnostics sync with your account. Scanner pairing, preferences and chats stay on this device. Booking drafts are sent only when you submit them.',
             ),
             if (sync.lastSyncedAt != null)
@@ -118,7 +131,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                 }
                 if (!snapshot.hasData) return const LinearProgressIndicator();
                 if (snapshot.data!.isEmpty) {
-                  return const Text('No archived vehicles.');
+                  return const LocalizedText('No archived vehicles.');
                 }
                 return Column(
                   children: [
@@ -145,7 +158,7 @@ class _CloudSyncScreenState extends State<CloudSyncScreen> {
                                       }
                                     }
                                   },
-                            child: const Text('Restore'),
+                            child: const LocalizedText('Restore'),
                           ),
                         ),
                       ),

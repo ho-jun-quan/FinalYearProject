@@ -178,38 +178,24 @@ abstract final class VehicleProtocolCatalog {
     toyotaObdProtocol8,
     toyotaObdProtocol9,
   ];
-  static VehicleProtocolOption get defaultOption => values.firstWhere(
-    (p) => p.id == 'toyota-792b8430ed6a4a578703962bc499b0a6',
+  static const defaultOption = VehicleProtocolOption(
+    id: 'proton-f133a2bb2f1a44de97371e08c70f9ad9',
+    brand: 'Proton',
+    name: 'OBD-II / EOBD',
+    description: 'Universal',
+    sourceInitSequence: 'ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1',
+    sourceCheckCommand: '0100',
+    sourceProtocol: 0,
+    sourceHeader: '',
+    sourceModePrefix: '01',
+    sourceTesterPresent: '0100',
+    experimental: false,
+    connectionConfig: OBDProfileConfig.genericAuto,
   );
+
+  /// Profiles available in the Connection profile picker.
   static const values = <VehicleProtocolOption>[
-    toyotaKwp5Baud,
-    VehicleProtocolOption(
-      id: 'proton-f133a2bb2f1a44de97371e08c70f9ad9',
-      brand: 'Proton',
-      name: 'OBD-II / EOBD',
-      description: 'Universal',
-      sourceInitSequence: 'ATZ\nATE0\nATH1\nATSP0\nATS0\nATM0\nATAT1',
-      sourceCheckCommand: '0100',
-      sourceProtocol: 0,
-      sourceHeader: '',
-      sourceModePrefix: '01',
-      sourceTesterPresent: '0100',
-      experimental: false,
-      connectionConfig: OBDProfileConfig.genericAuto,
-    ),
-    VehicleProtocolOption(
-      id: 'proton-a4290f7bb1b8415d92dbb322aea2df53',
-      brand: 'Proton',
-      name: 'EMS400 ECU',
-      description: '',
-      sourceInitSequence: 'ATZ\r\nATE0\r\nATH1\r\nATS0\r\nATSP5\r\nATIB10\r\nATSH8101F1\r\nATWM8101F13E\r\nATSW32\r\nATSRF1\r\nATAT1\r\nATST32\r\nATFI\r\n81\r\n1081\r\n1800FF00\r\n1802FF00\r\n2210AD',
-      sourceCheckCommand: '2210AD',
-      sourceProtocol: 0,
-      sourceHeader: '8101F1',
-      sourceModePrefix: '01',
-      sourceTesterPresent: '2210AD',
-      experimental: false,
-    ),
+    defaultOption,
     VehicleProtocolOption(
       id: 'proton-0db477896ae648f0a39b4a73c4488847',
       brand: 'Proton',
@@ -223,6 +209,25 @@ abstract final class VehicleProtocolCatalog {
       sourceTesterPresent: '2210AD',
       experimental: false,
       connectionConfig: OBDProfileConfig.protonEms700CarScanner,
+    ),
+  ];
+
+  static VehicleProtocolOption selectionForId(String? id) =>
+      values.where((option) => option.id == id).firstOrNull ?? defaultOption;
+
+  static const _legacyProfiles = <VehicleProtocolOption>[
+    VehicleProtocolOption(
+      id: 'proton-a4290f7bb1b8415d92dbb322aea2df53',
+      brand: 'Proton',
+      name: 'EMS400 ECU',
+      description: '',
+      sourceInitSequence: 'ATZ\r\nATE0\r\nATH1\r\nATS0\r\nATSP5\r\nATIB10\r\nATSH8101F1\r\nATWM8101F13E\r\nATSW32\r\nATSRF1\r\nATAT1\r\nATST32\r\nATFI\r\n81\r\n1081\r\n1800FF00\r\n1802FF00\r\n2210AD',
+      sourceCheckCommand: '2210AD',
+      sourceProtocol: 0,
+      sourceHeader: '8101F1',
+      sourceModePrefix: '01',
+      sourceTesterPresent: '2210AD',
+      experimental: false,
     ),
     VehicleProtocolOption(
       id: 'proton-2c73646c31e647c1add9ae08da3c4e5c',
@@ -684,8 +689,12 @@ abstract final class VehicleProtocolCatalog {
       experimental: false,
     ),
   ];
+
+  /// Includes legacy configurations for programmatic diagnostics, not the picker.
   static const allOptions = <VehicleProtocolOption>[
     ...values,
+    ..._legacyProfiles,
+    toyotaKwp5Baud,
     ...toyotaOtherObdProtocols,
   ];
 }

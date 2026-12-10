@@ -279,10 +279,35 @@ class ObdParser {
   static double speed(String response) =>
       pid(response, 0x0d, 1).first[0].toDouble();
 
-  static List<String> dtcs(String response, {required bool can}) {
+  static void dtcClearAcknowledgement(String response) {
+    for (final payload in payloads(response, '04')) {
+      if (payload.length == 3 && payload[0] == 0x7f && payload[1] == 0x04) {
+        throw _failure(
+          'The ECU rejected DTC clearing.',
+          response,
+          reason: ObdFailureReason.ecuRejected,
+          command: '04',
+        );
+      }
+      if (payload.first != 0x44 || payload.skip(1).any((b) => b != 0)) {
+        throw _failure(
+          'DTC clearing was not acknowledged by the ECU.',
+          response,
+          command: '04',
+        );
+      }
+    }
+  }
+
+  static List<String> dtcs(
+    String response, {
+    required bool can,
+    String mode = '03',
+  }) {
     final codes = <String>{};
-    for (final data in payloads(response, '03')) {
-      if (data.length == 3 && data[0] == 0x7f && data[1] == 0x03) {
+    final service = int.parse(mode, radix: 16);
+    for (final data in payloads(response, mode)) {
+      if (data.length == 3 && data[0] == 0x7f && data[1] == service) {
         throw _failure(
           'ECU rejected Mode 03 (NRC ${data[2].toRadixString(16).toUpperCase()}).',
           response,
@@ -292,7 +317,7 @@ class ObdParser {
       }
       void malformed(String message) =>
           throw _failure(message, response, command: '03');
-      if (data.first != 0x43) {
+      if (data.first != service + 0x40) {
         malformed('Malformed Mode 03 response: expected 43.');
       }
       final start = can ? 2 : 1;

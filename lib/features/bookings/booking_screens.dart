@@ -1,24 +1,27 @@
+import 'package:carcare_mobileapp/l10n/locale_controller.dart';
 import 'package:flutter/material.dart';
-import 'package:geolocator/geolocator.dart';
 
 import '../../app/app_controller.dart';
+import '../auth/account_gate.dart';
 import '../../core/widgets/common.dart';
 import '../vehicles/vehicles.dart';
 import 'bookings.dart';
+import 'emergency_journey.dart';
+import 'emergency_journey_widgets.dart';
 import 'portal_booking_form.dart';
+import 'service_request_checklist.dart';
 
-String _transportLabel(TransportMethod method) => switch (method) {
-  TransportMethod.flatbed => 'Flatbed truck',
-  TransportMethod.wheelLift => 'Wheel-lift truck',
-  TransportMethod.strap => 'Tow strap',
-  TransportMethod.ownPower => 'Own power',
-};
+String _transportLabel(TransportMethod method) => method.label;
 
 const _localBookingNotice =
     'Stored on this device only. The Online Workshop Portal is not connected; '
     'no workshop has received this booking and emergency dispatch is unavailable.';
 
-class BookingListScreen extends StatefulWidget {
+String _appointmentTime(Booking booking) =>
+    '${booking.workshopLocalStart == null ? dateText(booking.scheduledAt) : workshopDateText(booking.workshopLocalStart!)}'
+    '${booking.workshopTimeZone == null ? '' : ' · ${booking.workshopTimeZone}'}';
+
+class BookingListScreen extends StatelessWidget {
   const BookingListScreen({
     super.key,
     required this.app,
@@ -27,45 +30,84 @@ class BookingListScreen extends StatefulWidget {
   final AppController app;
   final bool emergency;
   @override
-  State<BookingListScreen> createState() => _BookingListScreenState();
+  Widget build(BuildContext context) => AccountGate(
+    app: app,
+    builder: (_) => _BookingListScreenContent(app: app, emergency: emergency),
+  );
 }
 
-class _BookingListScreenState extends State<BookingListScreen> {
-  late Future<List<Booking>> _future;
+class _BookingListScreenContent extends StatefulWidget {
+  const _BookingListScreenContent({required this.app, this.emergency = false});
+  final AppController app;
+  final bool emergency;
+  @override
+  State<_BookingListScreenContent> createState() => _BookingListScreenState();
+}
+
+class _BookingListScreenState extends State<_BookingListScreenContent> {
+  List<Booking>? _items;
+  Object? _loadError;
   String? _syncError;
+  bool _refreshing = true;
+  int _loadGeneration = 0;
+
   @override
   void initState() {
     super.initState();
-    _future = _read();
-  }
-
-  Future<List<Booking>> _read() async {
-    final vehicle = widget.app.selectedVehicle;
-    if (vehicle == null && widget.app.bookings is! PortalBookingRepository) {
-      return [];
-    }
-    final repo = widget.app.bookings;
-    if (repo is PortalBookingRepository) {
-      try {
-        await (repo as PortalBookingRepository).refreshBookings(
-          widget.app.ownerId,
-        );
-        _syncError = null;
-      } catch (e) {
-        _syncError =
-            'Unable to refresh workshop status. Showing saved records. $e';
-      }
-    }
-    return (await widget.app.bookings.list(
-      widget.app.ownerId,
-      vehicleId: repo is PortalBookingRepository ? null : vehicle?.id,
-    )).where((booking) => booking.emergency == widget.emergency).toList();
+    _reload();
   }
 
   Future<void> _reload() async {
     if (!mounted) return;
-    setState(() => _future = _read());
-    await _future;
+    final generation = ++_loadGeneration;
+    bool isCurrent() => mounted && generation == _loadGeneration;
+    List<Booking> visible(List<Booking> bookings) => bookings
+        .where((booking) => booking.emergency == widget.emergency)
+        .toList();
+
+    final owner = widget.app.ownerId;
+    final vehicle = widget.app.selectedVehicle;
+    final repo = widget.app.bookings;
+    final portal = repo is PortalBookingRepository
+        ? repo as PortalBookingRepository
+        : null;
+    setState(() {
+      _refreshing = true;
+      _loadError = null;
+      _syncError = null;
+    });
+    try {
+      try {
+        final cached = portal == null && vehicle == null
+            ? <Booking>[]
+            : await repo.list(
+                owner,
+                vehicleId: portal == null ? vehicle?.id : null,
+              );
+        if (!isCurrent()) return;
+        setState(() => _items = visible(cached));
+      } catch (e) {
+        if (!isCurrent()) return;
+        setState(() => _loadError = e);
+      }
+      if (portal == null) return;
+      try {
+        final refreshed = await portal.refreshBookings(owner);
+        if (!isCurrent()) return;
+        setState(() {
+          _items = visible(refreshed);
+          _loadError = null;
+        });
+      } catch (e) {
+        if (!isCurrent()) return;
+        setState(
+          () => _syncError =
+              'Unable to refresh workshop status. Showing saved records. $e',
+        );
+      }
+    } finally {
+      if (isCurrent()) setState(() => _refreshing = false);
+    }
   }
 
   Future<void> _create() async {
@@ -85,7 +127,7 @@ class _BookingListScreenState extends State<BookingListScreen> {
       ),
       title: Text(booking.workshopName),
       subtitle: Text(
-        '${booking.serviceType}\n${dateText(booking.scheduledAt)}\n${booking.statusLabel}',
+        '${booking.serviceType}\n${_appointmentTime(booking)}\n${booking.statusLabel}',
       ),
       isThreeLine: true,
       trailing: const Icon(Icons.chevron_right),
@@ -100,9 +142,110 @@ class _BookingListScreenState extends State<BookingListScreen> {
       },
     ),
   );
+
+  Widget _bookingSection(String title, List<Booking> items, String empty) =>
+      SliverList.builder(
+        itemCount: items.isEmpty ? 2 : items.length + 1,
+        itemBuilder: (context, index) {
+          if (index == 0) return SectionTitle(title);
+          if (items.isEmpty) return MessageCard(empty);
+          return _bookingTile(items[index - 1]);
+        },
+      );
+
+  Widget _buildBookings(Vehicle? vehicle, bool hasPortal) {
+    final items = _items;
+    if (_refreshing && (items == null || items.isEmpty)) {
+      return const Center(child: CircularProgressIndicator());
+    }
+    if (items == null) {
+      return ContentList(
+        children: [
+          MessageCard(
+            'Could not load bookings: $_loadError',
+            action: TextButton(
+              onPressed: _reload,
+              child: const LocalizedText('Retry'),
+            ),
+          ),
+        ],
+      );
+    }
+    final now = DateTime.now();
+    final upcoming = <Booking>[];
+    final history = <Booking>[];
+    for (final item in items) {
+      final target = item.isHistory || item.scheduledAt.isBefore(now)
+          ? history
+          : upcoming;
+      target.add(item);
+    }
+    upcoming.sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
+    return RefreshIndicator(
+      onRefresh: _reload,
+      child: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            slivers: [
+              SliverPadding(
+                padding: const EdgeInsets.all(20),
+                sliver: SliverMainAxisGroup(
+                  slivers: [
+                    SliverList.list(
+                      children: [
+                        Text(
+                          hasPortal
+                              ? 'Appointments for all your vehicles'
+                              : vehicle!.displayName,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        MessageCard(
+                          hasPortal
+                              ? 'Saved drafts stay on this device until submitted. Refresh to retrieve workshop responses.'
+                              : _localBookingNotice,
+                          icon: Icons.cloud_off_outlined,
+                        ),
+                        if (_refreshing) const LinearProgressIndicator(),
+                        if (_syncError != null) MessageCard(_syncError!),
+                        if (_loadError != null)
+                          MessageCard('Could not load bookings: $_loadError'),
+                        if (widget.emergency)
+                          const MessageCard(
+                            'For urgent danger, use your local emergency number or contact roadside assistance directly. '
+                            'A local emergency draft does not contact a dispatcher.',
+                            icon: Icons.warning_amber,
+                          ),
+                      ],
+                    ),
+                    _bookingSection(
+                      'Upcoming',
+                      upcoming,
+                      'No upcoming local drafts.',
+                    ),
+                    _bookingSection(
+                      'Past drafts & history',
+                      history,
+                      'No past or cancelled records.',
+                    ),
+                    const SliverToBoxAdapter(child: SizedBox(height: 96)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
     final vehicle = widget.app.selectedVehicle;
+    final hasPortal = widget.app.bookings is PortalBookingRepository;
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.emergency ? 'Emergency requests' : 'Appointments'),
@@ -126,8 +269,8 @@ class _BookingListScreenState extends State<BookingListScreen> {
             ),
           ),
           IconButton(
-            tooltip: 'Refresh',
-            onPressed: () => _reload(),
+            tooltip: CarCareLocale.text('Refresh'),
+            onPressed: _reload,
             icon: const Icon(Icons.refresh),
           ),
         ],
@@ -141,7 +284,7 @@ class _BookingListScreenState extends State<BookingListScreen> {
                 widget.emergency ? 'Emergency draft' : 'Book service',
               ),
             ),
-      body: vehicle == null && widget.app.bookings is! PortalBookingRepository
+      body: vehicle == null && !hasPortal
           ? const ContentList(
               children: [
                 MessageCard(
@@ -149,79 +292,7 @@ class _BookingListScreenState extends State<BookingListScreen> {
                 ),
               ],
             )
-          : FutureBuilder<List<Booking>>(
-              future: _future,
-              builder: (context, snapshot) {
-                if (snapshot.connectionState != ConnectionState.done) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                if (snapshot.hasError) {
-                  return ContentList(
-                    children: [
-                      MessageCard(
-                        'Could not load bookings: ${snapshot.error}',
-                        action: TextButton(
-                          onPressed: () => _reload(),
-                          child: const Text('Retry'),
-                        ),
-                      ),
-                    ],
-                  );
-                }
-                final items = snapshot.data ?? [];
-                final now = DateTime.now();
-                final upcoming =
-                    items
-                        .where(
-                          (item) =>
-                              !item.isHistory &&
-                              !item.scheduledAt.isBefore(now),
-                        )
-                        .toList()
-                      ..sort((a, b) => a.scheduledAt.compareTo(b.scheduledAt));
-                final history = items
-                    .where(
-                      (item) =>
-                          item.isHistory || item.scheduledAt.isBefore(now),
-                    )
-                    .toList();
-                return RefreshIndicator(
-                  onRefresh: _reload,
-                  child: ContentList(
-                    children: [
-                      Text(
-                        widget.app.bookings is PortalBookingRepository
-                            ? 'Appointments for all your vehicles'
-                            : vehicle!.displayName,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                      MessageCard(
-                        widget.app.bookings is PortalBookingRepository
-                            ? 'Saved drafts stay on this device until submitted. Refresh to retrieve workshop responses.'
-                            : _localBookingNotice,
-                        icon: Icons.cloud_off_outlined,
-                      ),
-                      if (_syncError != null) MessageCard(_syncError!),
-                      if (widget.emergency)
-                        const MessageCard(
-                          'For urgent danger, use your local emergency number or contact roadside assistance directly. '
-                          'A local emergency draft does not contact a dispatcher.',
-                          icon: Icons.warning_amber,
-                        ),
-                      const SectionTitle('Upcoming'),
-                      if (upcoming.isEmpty)
-                        const MessageCard('No upcoming local drafts.'),
-                      ...upcoming.map(_bookingTile),
-                      const SectionTitle('Past drafts & history'),
-                      if (history.isEmpty)
-                        const MessageCard('No past or cancelled records.'),
-                      ...history.map(_bookingTile),
-                      const SizedBox(height: 96),
-                    ],
-                  ),
-                );
-              },
-            ),
+          : _buildBookings(vehicle, hasPortal),
     );
   }
 }
@@ -244,6 +315,19 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   void initState() {
     super.initState();
     _booking = widget.booking;
+    widget.app.emergencyJourneys.addListener(_journeyChanged);
+  }
+
+  void _journeyChanged() {
+    if (!mounted) return;
+    final item = widget.app.emergencyJourneys.bookings[_booking.id];
+    if (item != null) setState(() => _booking = item);
+  }
+
+  @override
+  void dispose() {
+    widget.app.emergencyJourneys.removeListener(_journeyChanged);
+    super.dispose();
   }
 
   Future<void> _reload() async {
@@ -292,6 +376,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
       return;
     }
     await widget.app.bookings.cancel(widget.app.ownerId, _booking.id);
+    await widget.app.emergencyJourneys.refresh();
     await widget.app.refresh();
     await _reload();
   }
@@ -302,6 +387,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   );
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
     final item = _booking;
     final vehicle = item.vehicleSnapshot;
     final customer = item.customerSnapshot;
@@ -334,7 +420,7 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
           if (item.emergency && !item.localOnly)
             _line('Recipient workshops', item.dispatchRecipientCount),
           _line('Service', item.serviceType),
-          _line('Scheduled', dateText(item.scheduledAt)),
+          _line('Scheduled', _appointmentTime(item)),
           _line('Created', dateText(item.createdAt)),
           _line('Notes', item.notes.isEmpty ? 'None' : item.notes),
           if (item.assignedMechanic != null)
@@ -372,8 +458,13 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             ),
             _line('Transport preference', _transportLabel(item.transport)),
             _line(
-              'Your estimated arrival',
-              item.eta == null ? null : dateText(item.eta!),
+              'Estimated arrival',
+              item.eta == null
+                  ? item.workshopId == null &&
+                            item.workshopMode == WorkshopMode.nearby
+                        ? 'Calculated after workshop acceptance'
+                        : 'Currently unavailable'
+                  : dateText(item.eta!),
             ),
             _line(
               'Triggered by severe fault',
@@ -381,7 +472,9 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
             ),
             _line(
               'GPS consent',
-              item.locationConsent ? 'Granted for this draft' : 'Not granted',
+              item.locationConsent
+                  ? 'Granted for arrival updates'
+                  : 'Not granted',
             ),
             if (item.locationConsent && item.latitude != null)
               _line(
@@ -389,6 +482,11 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                 '${item.latitude!.toStringAsFixed(5)}, ${item.longitude!.toStringAsFixed(5)}',
               ),
           ],
+          if (item.emergency && !item.localOnly)
+            EmergencyJourneyPanel(
+              controller: widget.app.emergencyJourneys,
+              booking: item,
+            ),
           const SectionTitle('Recorded customer & vehicle'),
           _line('Customer', customer['name']),
           _line('Email', customer['email']),
@@ -408,7 +506,9 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
           if (item.telemetrySnapshot['faultRecordedAt'] != null)
             _line('DTC scan time', item.telemetrySnapshot['faultRecordedAt']),
           if (samples.isEmpty)
-            const Text('No locally recorded telemetry samples were available.'),
+            const LocalizedText(
+              'No locally recorded telemetry samples were available.',
+            ),
           ...samples
               .take(24)
               .map(
@@ -458,7 +558,56 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
   }
 }
 
-class BookingFormScreen extends StatefulWidget {
+class FaultEmergencyAction extends StatelessWidget {
+  const FaultEmergencyAction({
+    super.key,
+    required this.app,
+    required this.ownerId,
+    required this.vehicleId,
+    required this.presented,
+    this.dismissDialog = false,
+  });
+
+  final AppController app;
+  final int ownerId;
+  final String vehicleId;
+  final Map<String, int> presented;
+  final bool dismissDialog;
+
+  bool get _matchesVehicle =>
+      app.ownerId == ownerId &&
+      app.selectedVehicle?.id == vehicleId &&
+      app.diagnostics.boundOwnerId == ownerId &&
+      app.diagnostics.boundVehicleId == vehicleId;
+
+  @override
+  Widget build(BuildContext context) => AsyncAction(
+    label: 'Request emergency assistance',
+    icon: Icons.emergency_outlined,
+    action: () async {
+      if (!_matchesVehicle) return;
+      final navigator = Navigator.of(context);
+      final route = ModalRoute.of(context);
+      final signedIn = app.user != null;
+      await app.diagnostics.acknowledgeFault(presented: presented);
+      if (!navigator.mounted || route?.isCurrent != true || !_matchesVehicle) {
+        return;
+      }
+      if (dismissDialog) navigator.pop();
+      await navigator.push(
+        MaterialPageRoute<void>(
+          builder: (_) => BookingFormScreen(
+            app: app,
+            emergency: true,
+            triggeredByFault: signedIn,
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class BookingFormScreen extends StatelessWidget {
   const BookingFormScreen({
     super.key,
     required this.app,
@@ -471,22 +620,47 @@ class BookingFormScreen extends StatefulWidget {
   final bool emergency;
   final bool triggeredByFault;
   @override
-  State<BookingFormScreen> createState() => _BookingFormScreenState();
+  Widget build(BuildContext context) => AccountGate(
+    app: app,
+    builder: (_) => _BookingFormScreenContent(
+      app: app,
+      booking: booking,
+      emergency: emergency,
+      triggeredByFault: triggeredByFault,
+    ),
+  );
 }
 
-class _BookingFormScreenState extends State<BookingFormScreen> {
+class _BookingFormScreenContent extends StatefulWidget {
+  const _BookingFormScreenContent({
+    required this.app,
+    this.booking,
+    this.emergency = false,
+    this.triggeredByFault = false,
+  });
+  final AppController app;
+  final Booking? booking;
+  final bool emergency;
+  final bool triggeredByFault;
+  @override
+  State<_BookingFormScreenContent> createState() => _BookingFormScreenState();
+}
+
+class _BookingFormScreenState extends State<_BookingFormScreenContent> {
   final _form = GlobalKey<FormState>();
   late final TextEditingController _workshop;
   late final TextEditingController _service;
   late final TextEditingController _notes;
-  late final Vehicle? _vehicle;
+  Vehicle? _vehicle;
   late DateTime _scheduledAt;
-  DateTime? _eta;
   WorkshopMode _mode = WorkshopMode.selected;
-  TransportMethod _transport = TransportMethod.flatbed;
+  TransportMethod _transport = TransportMethod.drive;
   bool _consent = false;
   double? _latitude;
   double? _longitude;
+  DateTime? _locationAt;
+  final _selectedItems = <String, String>{};
+  Booking? _draft;
   bool _locating = false;
   String? _locationError;
   bool get _emergency => widget.booking?.emergency ?? widget.emergency;
@@ -495,6 +669,9 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
   void initState() {
     super.initState();
     final booking = widget.booking;
+    _draft = booking;
+    _selectedItems.addAll(booking?.selectedMaintenanceItems ?? {});
+    widget.app.addListener(_appChanged);
     _vehicle = widget.app.selectedVehicle;
     _workshop = TextEditingController(
       text: booking?.workshopMode == WorkshopMode.nearby
@@ -508,19 +685,34 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
               ? 'Emergency roadside assistance'
               : 'Routine maintenance'),
     );
-    _notes = TextEditingController(text: booking?.notes ?? '');
+    _notes = TextEditingController(
+      text: booking?.additionalNotes ?? booking?.notes ?? '',
+    );
     _scheduledAt =
         booking?.scheduledAt ?? DateTime.now().add(const Duration(days: 1));
-    _eta = booking?.eta;
     _mode = booking?.workshopMode ?? WorkshopMode.selected;
-    _transport = booking?.transport ?? TransportMethod.flatbed;
+    _transport = booking?.transport.selection ?? TransportMethod.drive;
     _consent = booking?.locationConsent ?? false;
     _latitude = booking?.latitude;
     _longitude = booking?.longitude;
+    _locationAt = booking?.locationRecordedAt;
+  }
+
+  void _appChanged() {
+    if (!mounted) return;
+    setState(() {
+      final vehicle = widget.app.selectedVehicle;
+      if (vehicle?.id != _vehicle?.id) {
+        _vehicle = vehicle;
+        _selectedItems.clear();
+        _draft = null;
+      }
+    });
   }
 
   @override
   void dispose() {
+    widget.app.removeListener(_appChanged);
     _workshop.dispose();
     _service.dispose();
     _notes.dispose();
@@ -561,11 +753,6 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
     if (date != null && mounted) setState(() => _scheduledAt = date);
   }
 
-  Future<void> _pickEta() async {
-    final date = await _pickDateTime(_eta);
-    if (date != null && mounted) setState(() => _eta = date);
-  }
-
   Future<void> _captureLocation() async {
     if (!_consent) return;
     setState(() {
@@ -573,31 +760,14 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
       _locationError = null;
     });
     try {
-      if (!await Geolocator.isLocationServiceEnabled()) {
-        throw StateError(
-          'Location services are disabled. Enable them or save without GPS.',
-        );
-      }
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.denied ||
-          permission == LocationPermission.deniedForever) {
-        throw StateError(
-          'GPS permission was not granted. You can save without sharing location.',
-        );
-      }
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.medium,
-          timeLimit: Duration(seconds: 20),
-        ),
+      final position = await EmergencyRouting.currentPosition(
+        requestPermission: true,
       );
       if (!mounted || !_consent) return;
       setState(() {
         _latitude = position.latitude;
         _longitude = position.longitude;
+        _locationAt = position.timestamp.toUtc();
       });
     } catch (error) {
       if (mounted) setState(() => _locationError = error.toString());
@@ -616,74 +786,75 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
     if (vehicle.id != _vehicle?.id) {
       throw StateError('The selected vehicle changed. Reopen this form.');
     }
-    if (_emergency && (_eta == null || !_eta!.isAfter(DateTime.now()))) {
-      throw ArgumentError('Choose your estimated arrival date and time.');
-    }
     if (!_emergency && !_scheduledAt.isAfter(DateTime.now())) {
       throw ArgumentError('Choose a future appointment date and time.');
     }
-    if (_consent && (_latitude == null || _longitude == null)) {
-      throw ArgumentError(
-        'Capture GPS coordinates or turn off location sharing.',
-      );
-    }
+    if (_emergency && _consent) await _captureLocation();
+    final shareLocation =
+        _consent && EmergencyRouting.validCoordinates(_latitude, _longitude);
     final workshopName = _mode == WorkshopMode.nearby
         ? 'Nearby workshop selection pending portal connection'
         : _workshop.text.trim();
+    final notes = _emergency
+        ? _notes.text.trim()
+        : serviceRequestNotes(_selectedItems, _notes.text);
+    if (notes.length > 4000) {
+      throw ArgumentError(
+        'Use at most 4000 characters including selected items.',
+      );
+    }
     Booking record;
-    if (widget.booking case final booking?) {
+    if (_draft case final booking?) {
       record = booking.copyWith(
-        scheduledAt: _emergency ? _eta! : _scheduledAt,
+        scheduledAt: _emergency ? DateTime.now() : _scheduledAt,
         workshopName: workshopName,
         serviceType: _service.text.trim(),
-        notes: _notes.text.trim(),
+        notes: notes,
+        selectedMaintenanceItems: _emergency ? {} : _selectedItems,
+        additionalNotes: _notes.text.trim(),
         workshopMode: _mode,
         transport: _transport,
-        eta: _eta,
-        locationConsent: _consent,
+        clearEta: _emergency,
+        locationConsent: shareLocation,
         latitude: _latitude,
         longitude: _longitude,
+        locationRecordedAt: _locationAt,
         clearLocation: !_consent,
       );
     } else {
-      final faults = await widget.app.telemetry.latestFaults(
+      final diag = await widget.app.captureBookingDiagnostics(
         account.id,
         vehicle.id,
-      );
-      final samples = await widget.app.telemetry.samples(
-        account.id,
-        vehicle.id,
-        limit: 24,
       );
       record = Booking.create(
         vehicleId: vehicle.id,
-        scheduledAt: _emergency ? _eta! : _scheduledAt,
+        scheduledAt: _emergency ? DateTime.now() : _scheduledAt,
         workshopName: workshopName,
         serviceType: _service.text.trim(),
-        notes: _notes.text.trim(),
+        notes: notes,
+        selectedMaintenanceItems: _emergency ? {} : _selectedItems,
+        additionalNotes: _notes.text.trim(),
         customerSnapshot: {
           'id': account.id,
           'name': account.name,
           'email': account.email,
         },
         vehicleSnapshot: vehicle.toJson(),
-        dtcCodes: faults?.codes ?? [],
-        telemetrySnapshot: {
-          'capturedAt': DateTime.now().toIso8601String(),
-          'faultRecordedAt': faults?.timestamp.toIso8601String(),
-          'samples': samples.map((sample) => sample.toMap()).toList(),
-        },
+        dtcCodes: List<String>.from(diag['dtcCodes'] as List),
+        telemetrySnapshot: Map<String, Object?>.from(
+          diag['telemetrySnapshot'] as Map,
+        ),
         emergency: _emergency,
         workshopMode: _mode,
         transport: _transport,
-        eta: _eta,
-        locationConsent: _consent,
+        locationConsent: shareLocation,
         latitude: _latitude,
         longitude: _longitude,
         triggeredByFault: widget.triggeredByFault,
-      );
+      ).copyWith(locationRecordedAt: _locationAt);
     }
-    if (widget.app.user?.id != account.id) {
+    if (widget.app.user?.id != account.id ||
+        widget.app.selectedVehicle?.id != vehicle.id) {
       throw StateError('Your account session changed.');
     }
     await widget.app.bookings.save(account.id, record);
@@ -691,7 +862,7 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
+          content: LocalizedText(
             'Draft saved on this device. Nothing was sent to a workshop.',
           ),
         ),
@@ -702,6 +873,7 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
     final vehicle = _vehicle;
     if (widget.app.bookings is PortalBookingRepository) {
       return PortalBookingForm(
@@ -756,18 +928,22 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                   DropdownButtonFormField<WorkshopMode>(
                     initialValue: _mode,
                     isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Workshop preference',
+                    decoration: InputDecoration(
+                      labelText: CarCareLocale.text('Workshop preference'),
                       border: OutlineInputBorder(),
                     ),
                     items: const [
                       DropdownMenuItem(
                         value: WorkshopMode.selected,
-                        child: Text('Selected workshop (manual draft)'),
+                        child: LocalizedText(
+                          'Selected workshop (manual draft)',
+                        ),
                       ),
                       DropdownMenuItem(
                         value: WorkshopMode.nearby,
-                        child: Text('Nearby workshop (portal required)'),
+                        child: LocalizedText(
+                          'Nearby workshop (portal required)',
+                        ),
                       ),
                     ],
                     onChanged: (value) {
@@ -785,55 +961,28 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                   if (!_emergency)
                     Card(
                       child: ListTile(
-                        title: const Text('Appointment date & time'),
+                        title: const LocalizedText('Appointment date & time'),
                         subtitle: Text(dateText(_scheduledAt)),
                         trailing: const Icon(Icons.calendar_month),
                         onTap: _pickSchedule,
                       ),
                     ),
                   if (_emergency) ...[
-                    Card(
-                      child: ListTile(
-                        title: const Text(
-                          'Your estimated arrival date & time (required)',
-                        ),
-                        subtitle: Text(
-                          _eta == null ? 'Choose an estimate' : dateText(_eta!),
-                        ),
-                        trailing: const Icon(Icons.schedule),
-                        onTap: _pickEta,
-                      ),
-                    ),
                     const Padding(
                       padding: EdgeInsets.only(bottom: 16),
-                      child: Text(
-                        'This is your estimate, not an ETA from a dispatcher.',
+                      child: LocalizedText(
+                        'Arrival is calculated automatically when a registered workshop accepts your online request.',
                       ),
                     ),
-                    DropdownButtonFormField<TransportMethod>(
-                      initialValue: _transport,
-                      isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Transport preference',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: TransportMethod.values
-                          .map(
-                            (method) => DropdownMenuItem(
-                              value: method,
-                              child: Text(_transportLabel(method)),
-                            ),
-                          )
-                          .toList(),
-                      onChanged: (value) {
-                        if (value != null) setState(() => _transport = value);
-                      },
+                    EmergencyTransportOptions(
+                      value: _transport,
+                      onChanged: (value) => setState(() => _transport = value),
                     ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('Include my GPS location'),
-                      subtitle: const Text(
-                        'Optional. Coordinates are stored in this draft only. Permission is requested only when you tap Capture.',
+                      title: const LocalizedText('Include my GPS location'),
+                      subtitle: const LocalizedText(
+                        'Optional. GPS is captured when saving; coordinates are stored in this draft only.',
                       ),
                       value: _consent,
                       onChanged: (value) => setState(() {
@@ -877,16 +1026,26 @@ class _BookingFormScreenState extends State<BookingFormScreen> {
                     ],
                   ],
                   const SizedBox(height: 16),
+                  if (!_emergency)
+                    ServiceRequestChecklist(
+                      app: widget.app,
+                      selected: _selectedItems,
+                      onChanged: (id, name, checked) => setState(() {
+                        if (checked) {
+                          _selectedItems[id] = name;
+                        } else {
+                          _selectedItems.remove(id);
+                        }
+                      }),
+                    ),
                   FormFieldInput(
                     _notes,
                     'Notes (optional)',
                     lines: 4,
                     validator: null,
                   ),
-                  MessageCard(
-                    widget.booking == null
-                        ? 'Your profile, vehicle details, latest recorded DTCs and up to 24 locally saved telemetry samples will be attached when you save. Missing diagnostic data is left empty.'
-                        : 'The original customer, vehicle and diagnostic snapshot is retained when this draft is edited.',
+                  const MessageCard(
+                    'DTCs and live vehicle readings are automatically shared with the workshop.',
                   ),
                   AsyncAction(
                     label: 'Save local draft',

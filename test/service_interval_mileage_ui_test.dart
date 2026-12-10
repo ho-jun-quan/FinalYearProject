@@ -5,6 +5,7 @@ import 'package:carcare_mobileapp/core/storage/local_database.dart';
 import 'package:carcare_mobileapp/features/auth/auth_repository.dart';
 import 'package:carcare_mobileapp/features/diagnostics/diagnostics_monitor.dart';
 import 'package:carcare_mobileapp/features/diagnostics/telemetry_repository.dart';
+import 'package:carcare_mobileapp/features/maintenance/derived_maintenance.dart';
 import 'package:carcare_mobileapp/features/maintenance/maintenance.dart';
 import 'package:carcare_mobileapp/features/maintenance/maintenance_screens.dart';
 import 'package:carcare_mobileapp/features/settings/preferences.dart';
@@ -57,12 +58,9 @@ class _TestAuth implements AuthRepository {
     required String email,
   }) async => currentUser = Account(id: 1, name: name, email: email);
   @override
-  Future<void> changePassword(
-    String currentPassword,
-    String newPassword,
-  ) async {}
+  Future<void> changePassword(String newPassword) async {}
   @override
-  Future<void> deleteAccount(String password) async {
+  Future<void> deleteAccount() async {
     currentUser = null;
   }
 }
@@ -165,6 +163,61 @@ Future<void> _enter(WidgetTester tester, String label, String value) async {
 void main() {
   sqfliteFfiInit();
 
+  _widgetTest('maintenance cards and editor show full last service dates', (
+    tester,
+  ) async {
+    final app = await _fixture();
+    final interval = MaintenanceInterval.create(
+      vehicleId: _vehicle.id,
+      name: 'Engine oil',
+      kmInterval: 5000,
+      daysInterval: 0,
+      baselineMileage: 10000,
+      baselineDate: DateTime(2024, 2, 9),
+    );
+    await app.maintenance.save(_account.id, interval);
+    await app.refresh();
+    app.derivedMaintenance = [
+      DerivedMaintenanceItem(
+        id: 'pid:oilLife',
+        name: 'Engine oil service',
+        detail: '',
+        displayValue: '0 %',
+        recordedAt: DateTime(2024, 2, 10, 14, 30),
+        source: DerivedMaintenanceSource.pid,
+        lastService: ServiceRecord(
+          id: 'service',
+          vehicleId: _vehicle.id,
+          intervalId: 'pid:oilLife',
+          name: 'Engine oil service',
+          mileage: 9000,
+          performedAt: DateTime(2024, 1, 8),
+        ),
+      ),
+    ];
+    await _showMaintenance(tester, app);
+    expect(
+      find.text('Last service: 10000 km · 09 - Feb - 2024'),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining('Last service: 9000 km · 08 - Jan - 2024'),
+      findsOneWidget,
+    );
+
+    await _tap(tester, 'Configure');
+    expect(find.text('09 - Feb - 2024'), findsOneWidget);
+    await _tap(tester, 'Last service date');
+    await _tap(tester, '15');
+    await _tap(tester, 'OK');
+    expect(find.text('15 - Feb - 2024'), findsOneWidget);
+    await _tap(tester, 'Save interval');
+    expect(
+      find.text('Last service: 10000 km · 15 - Feb - 2024'),
+      findsOneWidget,
+    );
+  });
+
   _widgetTest('interval forms create, edit, and clear optional remarks', (
     tester,
   ) async {
@@ -174,7 +227,7 @@ void main() {
     final remarksField = tester.widget<TextField>(_field('Remarks (optional)'));
     expect(remarksField.maxLines, 3);
     expect(remarksField.controller!.text, isEmpty);
-    await _enter(tester, 'Mileage interval (km)', '5000');
+    await _enter(tester, 'Mileage Interval (km)', '5000');
     await _enter(tester, 'Last service odometer (km)', '10000');
     await _enter(
       tester,
@@ -184,7 +237,7 @@ void main() {
     await _tap(tester, 'Save interval');
     var saved = (await app.maintenance.list(1, _vehicle.id)).single;
     expect(saved.remarks, 'Use 5W-30\nReplace the filter too');
-    expect(find.text('Remarks: ${saved.remarks}'), findsOneWidget);
+    expect(find.text(saved.remarks), findsOneWidget);
 
     await _tap(tester, 'Configure');
     expect(
@@ -195,7 +248,7 @@ void main() {
     await _tap(tester, 'Save interval');
     saved = (await app.maintenance.list(1, _vehicle.id)).single;
     expect(saved.remarks, 'Use 0W-20');
-    expect(find.text('Remarks: Use 0W-20'), findsOneWidget);
+    expect(find.text('Use 0W-20'), findsOneWidget);
 
     await _tap(tester, 'Configure');
     await _enter(tester, 'Remarks (optional)', '');
@@ -204,7 +257,7 @@ void main() {
       (await app.maintenance.list(1, _vehicle.id)).single.remarks,
       isEmpty,
     );
-    expect(find.text('Remarks: Use 0W-20'), findsNothing);
+    expect(find.text('Use 0W-20'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

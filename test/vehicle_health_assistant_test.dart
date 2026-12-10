@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:carcare_mobileapp/features/diagnostics/telemetry_repository.dart';
+import 'package:carcare_mobileapp/features/diagnostics/dtc_catalog.dart';
 import 'package:carcare_mobileapp/features/health/chat_repository.dart';
 import 'package:carcare_mobileapp/features/health/health_model.dart';
 import 'package:carcare_mobileapp/features/health/qwen_runtime.dart';
@@ -37,6 +38,8 @@ class _Model implements HealthModel {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(DtcCatalog.load);
   final now = DateTime.utc(2026, 11, 8, 12);
   const vehicle = Vehicle(
     id: 'one',

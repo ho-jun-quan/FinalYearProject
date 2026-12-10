@@ -48,7 +48,7 @@ class _Api implements SupabaseAccountApi, SupabaseFunctionApi {
     Map<String, Object?> values, {
     required String accessToken,
   }) {
-    expect(name, 'client-bookings');
+    expect(const {'client-bookings', 'client-data'}, contains(name));
     return call(action, values, accessToken: accessToken);
   }
 }
@@ -136,28 +136,479 @@ void main() {
     await database.close();
   });
 
+  test('registration accepts the new approved session without remembering it', () async {
+    api.handler = (action, values, token) async => {
+      'user': _user(),
+      ..._response(now),
+    };
+    final account = await auth.register(
+      name: 'Vehicle Owner',
+      email: ' OWNER@EXAMPLE.COM ',
+      password: _password,
+    );
+    expect(auth.currentUser, same(account));
+    expect((await cache.find(_issuer, _subject))!.id, account.id);
+    expect(tokens.token, isNull);
+    expect(api.requests.single.action, 'register');
+    expect(api.requests.single.values['email'], 'owner@example.com');
+  });
+
+  test('registration rejects a session for a different account', () async {
+    api.handler = (action, values, token) async => {
+      'user': _user(),
+      ..._response(now, subject: _otherSubject),
+    };
+    await expectLater(
+      auth.register(name: 'Vehicle Owner', email: 'owner@example.com', password: _password),
+      throwsA(isA<AuthException>()),
+    );
+    expect(auth.currentUser, isNull);
+    expect(await cache.find(_issuer, _otherSubject), isNull);
+  });
+
   test(
-    'registers remotely without signing in or storing credentials in SQLite',
+    'registration delivery failure is a pending outcome without a local owner',
     () async {
-      api.handler = (action, values, token) async => {'user': _user()};
-      final account = await auth.register(
+      api.handler = (action, values, token) async => {
+        'status': 'pending_verification',
+        'verificationRequired': true,
+        'verificationEmailSent': false,
+        'verificationErrorCode': 'EMAIL_DELIVERY_FAILED',
+      };
+      final result = await auth.registerWithVerification(
+        name: 'Vehicle Owner',
+        email: 'owner@example.com',
+        password: _password,
+      );
+      expect(result.verificationRequired, isTrue);
+      expect(result.verificationEmailSent, isFalse);
+      expect(result.verificationErrorCode, 'EMAIL_DELIVERY_FAILED');
+      expect(result.account, isNull);
+      expect(await cache.find(_issuer, _subject), isNull);
+      expect(tokens.token, isNull);
+    },
+  );
+
+  test('legacy state cannot be accepted as a verified login session', () async {
+    final response = _response(now);
+    final session = response['session'] as Map<String, Object?>;
+    session['user'] = {
+      ..._user(),
+      'status': 1,
+      'accountState': 'active',
+      'emailVerificationState': 'legacy',
+    };
+    api.handler = (action, values, token) async => response;
+    await expectLater(
+      auth.login('owner@example.com', _password, rememberMe: true),
+      throwsA(isA<EmailVerificationRequiredException>()),
+    );
+    expect(auth.currentUser, isNull);
+    expect(tokens.token, isNull);
+    expect(await cache.find(_issuer, _subject), isNull);
+  });
+
+  test(
+    'email change requiring activation clears the old remembered identity',
+    () async {
+      await auth.login('owner@example.com', _password, rememberMe: true);
+      api.handler = (action, values, token) async => {
+        'verificationRequired': true,
+        'status': 'pending_verification',
+        'user': {
+          ..._user(email: 'changed@example.com'),
+          'accountState': 'active',
+          'emailVerificationState': 'pending',
+        },
+      };
+      await expectLater(
+        auth.updateProfile(name: 'Vehicle Owner', email: 'changed@example.com'),
+        throwsA(isA<EmailVerificationRequiredException>()),
+      );
+      expect(auth.currentUser, isNull);
+      expect(tokens.token, isNull);
+      expect((await cache.find(_issuer, _subject))!.email, 'owner@example.com');
+    },
+  );
+
+  test('older user-only registration signs in through the login endpoint', () async {
+    api.handler = (action, values, token) async =>
+        action == 'register' ? {'user': _user()} : _response(now);
+    final result = await auth.register(
+      name: 'Vehicle Owner',
+      email: ' OWNER@EXAMPLE.COM ',
+      password: _password,
+    );
+    expect(result.email, 'owner@example.com');
+    expect(auth.currentUser, same(result));
+    expect(tokens.token, isNull);
+    expect(api.requests.map((request) => request.action), ['register', 'login']);
+    expect(api.requests.last.values['email'], 'owner@example.com');
+  });
+
+  test('user-only registration cannot cache a local owner when login fails', () async {
+    api.handler = (action, values, token) async {
+      if (action == 'register') return {'user': _user()};
+      throw const EmailVerificationRequiredException();
+    };
+    await expectLater(
+      auth.register(
+        name: 'Vehicle Owner',
+        email: ' OWNER@EXAMPLE.COM ',
+        password: _password,
+      ),
+      throwsA(isA<EmailVerificationRequiredException>()),
+    );
+    expect(await cache.find(_issuer, _subject), isNull);
+    expect(auth.currentUser, isNull);
+    expect(tokens.token, isNull);
+    final db = await database.database;
+    final contents = jsonEncode({
+      'users': await db.query('users'),
+      'identities': await db.query('remote_identities'),
+      'sessions': await db.query('sessions'),
+    });
+    expect(contents, isNot(contains(_password)));
+    expect(contents, isNot(contains('refresh-one')));
+    expect(await db.query('remote_identities'), isEmpty);
+  });
+
+  test('explicitly pending signup does not attempt to log in or create an owner', () async {
+    api.handler = (action, values, token) async => {'verificationRequired': true};
+    await expectLater(
+      auth.register(
+        name: 'Vehicle Owner',
+        email: 'owner@example.com',
+        password: _password,
+      ),
+      throwsA(isA<EmailVerificationRequiredException>()),
+    );
+    expect(auth.currentUser, isNull);
+    expect(tokens.token, isNull);
+    expect(await cache.find(_issuer, _subject), isNull);
+    expect(api.requests.single.action, 'register');
+  });
+
+  test('uncertain delivery metadata is handled without exposing provider diagnostics', () async {
+    api.handler = (action, values, token) async => {
+      'verificationRequired': true,
+      'verificationEmailSent': 'private SMTP diagnostics',
+      'verificationErrorCode': 'private SMTP diagnostics',
+    };
+    final result = await auth.registerWithVerification(
+      name: 'Vehicle Owner',
+      email: 'owner@example.com',
+      password: _password,
+    );
+    expect(result.verificationRequired, isTrue);
+    expect(result.verificationEmailSent, isNull);
+    expect(result.verificationErrorCode, isNull);
+    expect(auth.currentUser, isNull);
+    expect(await cache.find(_issuer, _subject), isNull);
+  });
+
+  for (final state in [
+    {
+      'status': 0,
+      'accountState': 'inactive',
+      'emailVerificationState': 'verified',
+    },
+    {
+      'status': 1,
+      'accountState': 'suspended',
+      'emailVerificationState': 'verified',
+    },
+    {
+      'status': 0,
+      'accountState': 'suspended',
+      'emailVerificationState': 'pending',
+    },
+    {
+      'status': 1.5,
+      'accountState': 'active',
+      'emailVerificationState': 'verified',
+    },
+  ]) {
+    test(
+      'explicit disabled state $state cannot authorize a returned session',
+      () async {
+        final response = _response(now);
+        (response['session'] as Map<String, Object?>)['user'] = {
+          ..._user(),
+          ...state,
+        };
+        api.handler = (action, values, token) async => response;
+        await expectLater(
+          auth.login('owner@example.com', _password, rememberMe: true),
+          throwsA(
+            isA<AuthException>().having(
+              (error) => error.requiresEmailVerification,
+              'suspension takes precedence',
+              isFalse,
+            ),
+          ),
+        );
+        expect(auth.currentUser, isNull);
+        expect(tokens.token, isNull);
+        expect(await cache.find(_issuer, _subject), isNull);
+        await expectLater(
+          auth.invokeFunction('client-bookings', 'list', {}, ownerId: 1),
+          throwsA(isA<AuthException>()),
+        );
+        expect(api.requests.map((request) => request.action), ['login']);
+      },
+    );
+  }
+
+  for (final action in ['account', 'refresh']) {
+    test(
+      '$action inactive payload clears remembered authorization while retaining owned data',
+      () async {
+        final account = await auth.login(
+          'owner@example.com',
+          _password,
+          rememberMe: true,
+        );
+        final records = SqliteRecordStore(database);
+        await records.put(account.id, 'vehicle', 'retained', {
+          'model': 'Saved car',
+        });
+        if (action == 'refresh') {
+          now = now.add(const Duration(hours: 2));
+        }
+        api.handler = (requested, values, token) async {
+          expect(requested, action);
+          final user = {
+            ..._user(),
+            'status': 0,
+            'accountState': 'inactive',
+            'emailVerificationState': 'verified',
+          };
+          if (action == 'account') return {'user': user};
+          final response = _response(now);
+          (response['session'] as Map<String, Object?>)['user'] = user;
+          return response;
+        };
+        await expectLater(
+          auth.revalidateSession(),
+          throwsA(isA<AuthException>()),
+        );
+        expect(auth.currentUser, isNull);
+        expect(tokens.token, isNull);
+        expect(
+          await repository(isOnline: () => false).restoreSession(),
+          isNull,
+        );
+        expect(
+          (await records.list(account.id, 'vehicle')).single['model'],
+          'Saved car',
+        );
+      },
+    );
+  }
+
+  test('known inactive remembered state cannot be overridden by an active SQLite cache', () async {
+    await auth.login('owner@example.com', _password, rememberMe: true);
+    final stored = jsonDecode(tokens.token!) as Map<String, dynamic>;
+    ((stored['session'] as Map<String, dynamic>)['user']
+            as Map<String, dynamic>)
+        .addAll({
+          'status': 0,
+          'accountState': 'suspended',
+          'emailVerificationState': 'verified',
+        });
+    tokens.token = jsonEncode(stored);
+    final calls = api.requests.length;
+    expect(await repository(isOnline: () => false).restoreSession(), isNull);
+    expect(tokens.token, isNull);
+    expect(api.requests.length, calls);
+    expect((await cache.find(_issuer, _subject))!.status, 1);
+  });
+
+  test('unexpected activation tokens and provider metadata never enter remembered storage', () async {
+    final response = _response(now);
+    (response['session'] as Map<String, Object?>)['user'] = {
+      ..._user(),
+      'activation_token': 'private-activation-token',
+      'provider_diagnostics': 'private-provider-diagnostics',
+      'user_metadata': {
+        'name': 'Vehicle Owner',
+        'verification_token': 'private-activation-token',
+      },
+      'status': 1,
+      'accountState': 'active',
+      'emailVerificationState': 'verified',
+    };
+    api.handler = (action, values, token) async => response;
+    await auth.login('owner@example.com', _password, rememberMe: true);
+    expect(tokens.token, isNot(contains('private-activation-token')));
+    expect(tokens.token, isNot(contains('private-provider-diagnostics')));
+    expect(
+      (jsonDecode(tokens.token!)
+          as Map)['session']['user']['emailVerificationState'],
+      'verified',
+    );
+    final db = await database.database;
+    expect(
+      jsonEncode(await db.query('remote_identities')),
+      isNot(contains('private-activation-token')),
+    );
+  });
+
+  test('browser activation is followed only by a normal Edge login', () async {
+    var activated = false;
+    api.handler = (action, values, token) async {
+      if (action == 'register') {
+        return {'status': 'pending_verification', 'verificationRequired': true};
+      }
+      if (action == 'resend_verification') {
+        return {'ok': true};
+      }
+      expect(action, 'login');
+      if (!activated) {
+        throw const SupabaseAccountApiException(
+          'Verify your email.',
+          code: 'EMAIL_NOT_VERIFIED',
+          status: 403,
+        );
+      }
+      final response = _response(now);
+      (response['session'] as Map<String, Object?>)['user'] = {
+        ..._user(),
+        'status': 1,
+        'accountState': 'active',
+        'emailVerificationState': 'verified',
+      };
+      return response;
+    };
+    await auth.registerWithVerification(
+      name: 'Vehicle Owner',
+      email: 'owner@example.com',
+      password: _password,
+    );
+    await expectLater(
+      auth.login('owner@example.com', _password, rememberMe: true),
+      throwsA(isA<SupabaseAccountApiException>()),
+    );
+    await auth.resendEmailVerification('owner@example.com');
+    expect(auth.currentUser, isNull);
+    expect(tokens.token, isNull);
+    activated =
+        true; // Simulate the backend state after ordinary browser activation.
+    final account = await auth.login(
+      'owner@example.com',
+      _password,
+      rememberMe: true,
+    );
+    expect(auth.currentUser, account);
+    expect(tokens.token, isNotNull);
+    expect(api.requests.map((request) => request.action), [
+      'register',
+      'login',
+      'resend_verification',
+      'login',
+    ]);
+  });
+
+  test(
+    'pending registration creates no local owner or remembered session',
+    () async {
+      api.handler = (action, values, token) async => {
+        'status': 'pending_verification',
+        'verificationRequired': true,
+        // An unexpected session must never activate pending registration.
+        ..._response(now),
+      };
+      final result = await auth.registerWithVerification(
         name: 'Vehicle Owner',
         email: ' OWNER@EXAMPLE.COM ',
         password: _password,
       );
-      expect(account.email, 'owner@example.com');
+      expect(result.email, 'owner@example.com');
+      expect(result.verificationRequired, isTrue);
+      expect(result.account, isNull);
       expect(auth.currentUser, isNull);
       expect(tokens.token, isNull);
+      expect(await cache.find(_issuer, _subject), isNull);
       expect(api.requests.single.action, 'register');
-      expect(api.requests.single.values['email'], 'owner@example.com');
-      final db = await database.database;
-      final contents = jsonEncode({
-        'users': await db.query('users'),
-        'identities': await db.query('remote_identities'),
-        'sessions': await db.query('sessions'),
-      });
-      expect(contents, isNot(contains(_password)));
-      expect(contents, isNot(contains('refresh-one')));
+    },
+  );
+
+  test(
+    'pending domain state overrides a stale active Auth user at signup',
+    () async {
+      api.handler = (action, values, token) async => {
+        'user': {
+          ..._user(),
+          'status': 1,
+          'account_state': 'pending_verification',
+          'email_verification_state': 'pending',
+        },
+      };
+      final result = await auth.registerWithVerification(
+        name: 'Vehicle Owner',
+        email: 'owner@example.com',
+        password: _password,
+      );
+      expect(result.verificationRequired, isTrue);
+      expect(await cache.find(_issuer, _subject), isNull);
+      expect(tokens.token, isNull);
+    },
+  );
+
+  test(
+    'resend uses the public Edge action without credentials or a local owner',
+    () async {
+      api.handler = (action, values, token) async => {'ok': true};
+      await auth.resendEmailVerification(' OWNER@EXAMPLE.COM ');
+      expect(api.requests.single.action, 'resend_verification');
+      expect(api.requests.single.values, {'email': 'owner@example.com'});
+      expect(api.requests.single.token, isNull);
+      expect(auth.currentUser, isNull);
+      expect(await cache.find(_issuer, _subject), isNull);
+      await expectLater(
+        auth.resendEmailVerification('invalid-address'),
+        throwsA(isA<AuthException>()),
+      );
+      expect(api.requests, hasLength(1));
+    },
+  );
+
+  test(
+    'pending state in an otherwise valid session never authorizes the client',
+    () async {
+      api.handler = (action, values, token) async => {
+        ..._response(now),
+        'verificationRequired': true,
+      };
+      await expectLater(
+        auth.login('owner@example.com', _password, rememberMe: true),
+        throwsA(isA<EmailVerificationRequiredException>()),
+      );
+      expect(auth.currentUser, isNull);
+      expect(tokens.token, isNull);
+      expect(await cache.find(_issuer, _subject), isNull);
+    },
+  );
+
+  test(
+    'unverified revalidation invalidates an established remembered identity',
+    () async {
+      await auth.login('owner@example.com', _password, rememberMe: true);
+      expect(tokens.token, isNotNull);
+      api.handler = (action, values, token) async {
+        throw const SupabaseAccountApiException(
+          'Activate your account using the link in your email, then sign in.',
+          code: 'EMAIL_NOT_VERIFIED',
+          status: 403,
+        );
+      };
+      await expectLater(
+        auth.revalidateSession(),
+        throwsA(isA<SupabaseAccountApiException>()),
+      );
+      expect(auth.currentUser, isNull);
+      expect(tokens.token, isNull);
     },
   );
 
@@ -230,7 +681,7 @@ void main() {
       await records.put(account.id, 'vehicle', 'mine', {'model': 'Mine'});
       api.handler = (action, values, token) async => {'ok': true};
       await expectLater(
-        auth.deleteAccount(_password),
+        auth.deleteAccount(),
         throwsA(
           isA<AuthException>().having(
             (error) => error.message,
@@ -736,24 +1187,21 @@ void main() {
     await store.put(other.id, 'vehicle', 'same-id', {'model': 'Theirs'});
     api.handler = (action, values, token) async =>
         throw const SupabaseAccountApiException(
-          'Incorrect password.',
-          code: 'current_password_invalid',
-          status: 400,
+          'Account service unavailable.',
+          code: 'account_service_error',
+          status: 503,
         );
-    await expectLater(
-      auth.deleteAccount('Wrong!123'),
-      throwsA(isA<AuthException>()),
-    );
+    await expectLater(auth.deleteAccount(), throwsA(isA<AuthException>()));
     expect(auth.currentUser?.id, account.id);
     expect(await store.list(account.id, 'vehicle'), hasLength(1));
     expect(tokens.token, isNotNull);
     api.handler = (action, values, token) async {
       expect(action, 'delete_account');
       expect(token, 'access-one');
-      expect(values, {'password': _password});
+      expect(values, isEmpty);
       return {'ok': true};
     };
-    await auth.deleteAccount(_password);
+    await auth.deleteAccount();
     expect(auth.currentUser, isNull);
     expect(tokens.token, isNull);
     expect(await store.list(account.id, 'vehicle'), isEmpty);
@@ -789,13 +1237,13 @@ void main() {
       );
       api.handler = (action, values, token) async {
         if (action == 'change_password') {
-          expect(values['current_password'], _password);
+          expect(values.keys, ['new_password']);
           expect(values['new_password'], 'Changed!2026');
           return _response(now, refresh: 'new-password-session');
         }
         return {'ok': true};
       };
-      await auth.changePassword(_password, 'Changed!2026');
+      await auth.changePassword('Changed!2026');
       expect(auth.currentUser?.id, account.id);
       expect(tokens.token, contains('new-password-session'));
       await auth.logout();
@@ -890,5 +1338,58 @@ void main() {
         ),
       ),
     );
+  });
+
+  test('native-only credentials are rejected through Edge refresh despite a cached matching UUID', () async {
+    final account = await auth.login(
+      'owner@example.com',
+      _password,
+      rememberMe: true,
+    );
+    final stored = jsonDecode(tokens.token!) as Map<String, dynamic>;
+    final session = stored['session'] as Map<String, dynamic>;
+    session['access_token'] =
+        'header.${base64Url.encode(utf8.encode(jsonEncode({'sub': _subject})))}.native-signature';
+    session['refresh_token'] = 'native-only-refresh';
+    tokens.token = jsonEncode(stored);
+    var requests = 0;
+    final gateway = HttpSupabaseAccountApi(
+      SupabaseAccountConfig(
+        url: _issuer,
+        publishableKey: 'sb_publishable_test_client_key',
+      ),
+      client: MockClient((request) async {
+        requests++;
+        expect(request.url.toString(), '$_issuer/functions/v1/client-account');
+        expect(jsonDecode(request.body), {
+          'action': 'refresh',
+          'refresh_token': 'native-only-refresh',
+        });
+        return http.Response(
+          jsonEncode({
+            'error': {'code': 'invalid_session'},
+          }),
+          401,
+        );
+      }),
+    );
+    final restarted = SupabaseAuthRepository(
+      api: gateway,
+      cache: cache,
+      sessionStore: tokens,
+      deletionStore: deletions,
+      autoRefresh: false,
+      clock: () => now,
+    );
+    instances.add(restarted);
+    expect(await restarted.restoreSession(), isNull);
+    expect(restarted.currentUser, isNull);
+    expect(tokens.token, isNull);
+    await expectLater(
+      restarted.invokeFunction('client-data', 'read', {}, ownerId: account.id),
+      throwsA(isA<AuthException>()),
+    );
+    expect(requests, 1);
+    expect((await cache.find(_issuer, _subject))!.id, account.id);
   });
 }

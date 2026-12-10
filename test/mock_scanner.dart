@@ -134,4 +134,6 @@ Map<String, String> initialization({bool can = true}) => {
   '010C': '41 0C 1A F8\r',
   '012F': '41 2F 80\r',
   '03': can ? '43 01 01 33\r' : '43 01 33 00 00 00 00\r',
+  '07': can ? '47 00\r' : '47 00 00\r',
+  '0A': can ? '4A 00\r' : '4A 00 00\r',
 };

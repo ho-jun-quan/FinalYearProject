@@ -1,8 +1,47 @@
 # Supabase client accounts
 
+## Mobile sign-up without activation
+
+New mobile registrations no longer send an activation email. The account API
+returns the new user and a live CarCare-approved session (`201 {user, session}`),
+and the app opens the signed-in account immediately. The login page no longer
+has a resend button. Password recovery and verification of later email changes
+still use email. Existing verification states and staff access rules are unchanged.
+Against an older API that returns only the new user, the app signs in using
+the normal login endpoint and checks that the session belongs to that new user.
+
+Apply the [mobile signup migration](../supabase/migrations/202612030004_mobile_signup_auto_confirmation.sql)
+after the customer email-verification migration, then deploy the updated Edge
+backend and rebuild the app. Only the server's admin mobile sign-up is
+auto-confirmed; keep native Supabase signup confirmation and secure email-change
+confirmation enabled. Portal/SMTP settings are not a prerequisite for mobile
+sign-up. The earlier rollout below describes the superseded signup flow.
+
+2 December account-flow correction: the app no longer asks for the
+current password when changing a password or deleting an account. Both operations
+use the verified live session. A targeted patch to the previously deployed
+`client-account` function is now deployed; older builds may still send the legacy
+password fields, which are accepted and ignored. The separate email-verification
+release below remains pending.
+
+Hosted deletion also failed because its trigger referenced the absent optional
+`public.carcare_workshop_notifications` table. The
+[deletion repair](../supabase/migrations/202612020001_account_deletion_optional_notifications.sql)
+was applied individually to replace that trigger function, without applying the
+pending feature migrations or changing the migration ledger. It is safe to replay
+through the normal migration workflow. The repair skips only the absent optional
+notifications table; required domain cleanup and foreign-key errors remain atomic.
+
+The account gate now preserves an initialized screen during account operations,
+and failures show a snackbar even after session invalidation closes the route.
+Rebuild/restart the app to pick up those UI changes. Regression checks cover
+delayed deletion failures, visible errors, retry, session expiry, owner isolation,
+and SQL cleanup with and without the optional table. Hosted HTTP password change
+and deletion passed using a disposable account.
+
 Current deployment, live acceptance results and remaining operator prerequisites
-are recorded in [runtime setup](supabase_runtime_setup.md). The database and both
-Edge Functions are deployed to the configured hosted project. Password sign-in
+are recorded in [runtime setup](supabase_runtime_setup.md). Previously deployed
+versions and the new email-verification source must be distinguished. Password sign-in
 uses [API lockout and approved sessions](supabase_api_lockout.md), without the
 paid Password Verification Attempt hook. Provider-wide password/SMTP settings
 remain separate operator configuration.
@@ -18,11 +57,142 @@ the selected vehicle and its diagnostic dossier to recipient workshops.
 
 ## Scope and credentials
 
+### Email verification integration (1 December 2026; not deployed)
+
+The mobile client now supports an explicit pending-registration response,
+browser activation instructions, an activation-email resend button and a
+60-second resend cooldown. Pending registration never creates a SQLite owner,
+accepts an Auth session or writes remembered credentials. Local/test accounts
+retain their original flow. The account Edge Function now creates unconfirmed
+Auth users and pending profiles, then requests an email from the portal.
+
+Apply the [adapted migration](../supabase/migrations/202612010001_customer_email_verification.sql)
+after the existing mobile migrations, **instead of the portal bundle's migration
+003**. It preserves quoted/folded identifiers and explicit legacy UUID links,
+separates provisioning from authorization, and supplies the same three
+`mobile_customer_*_verification` RPC signatures used by the portal service.
+No destructive bootstrap/master schema is required. If portal 003 has already
+been applied, this adaptation can follow it, but rows/links and verification
+state must still be inspected before release.
+
+New customers have `status=0`, `account_state=pending_verification` and
+`email_verification_state=pending`. Activation verifies Auth and transitions the
+pending profile to active in one transaction. Existing customers are `legacy`,
+not verified; they must use resend and activate before obtaining cloud access.
+Previously established offline local access remains available until online
+revalidation; it cannot authorize a server request. Active trusted staff links
+continue using the staff portal's own confirmed-Auth policy, without becoming
+customer identities. No matching-by-email ownership transfer is introduced.
+
+Domain checks, session approval, refresh, password recovery, all protected
+account/booking/data requests and direct favourites RLS now require the
+appropriate active/verified identity and approved session. Native Auth
+confirmation (including recovery) cannot set domain verification. Activation
+can still complete if native recovery confirmed Auth first. Changing a
+customer's email marks it pending, invalidates old activation links and ends
+cloud access until the new mailbox is activated; name/phone-only updates do
+not request another password or invalidate verification.
+
+The new public `client-account` action `resend_verification` accepts only
+`email`. It sends `{"email":"normalized@example.com"}` to the portal's
+`/api/mobile/customer-verification/resend` route, using only the JSON content
+type header. Flutter continues using the existing public Supabase configuration;
+no portal credential, service key or SMTP setting belongs in the app.
+
+Set `CARCARE_CUSTOMER_VERIFICATION_API_URL` **on the Edge Function server** to
+`https://jun-hp-server.tail56f9fc.ts.net/api`. There is no default hostname.
+Missing/invalid configuration, redirects, network failures, malformed acceptance
+or an unexpected portal status return 503 `VERIFICATION_UNAVAILABLE`. A portal
+202 with `success:true` becomes a generic 202 `{ok:true,message}` response; 429
+becomes `RESEND_RATE_LIMITED`. Responses are bounded and only safe error codes
+are retained. Public Edge resend masks `EMAIL_DELIVERY_FAILED` behind the same
+generic 202 outcome, preventing SMTP eligibility disclosure at that endpoint.
+The 2 December server report says the portal now applies the same generic
+SMTP-failure response and invalidates the undelivered token. Its eight mocked
+service tests are reported as passing; a live SMTP-failure scenario has not been
+tested here. The Edge adapter remains compatible with its `202 {success:true}`
+response. Acceptance does not establish mailbox receipt.
+The portal remains responsible for its per-email resend limits. A 60-second UI
+timer does not establish when the portal's rolling-hour allowance resets.
+
+The client accepts registration metadata `verificationRequired: true` or
+`status: "pending_verification"` without a returned `user`. Pending domain state
+in `accountState`/`account_state` or `emailVerificationState`/
+`email_verification_state` is also recognized. It shows browser instructions and
+returns to sign-in. Login errors `email_not_confirmed`, `email_not_verified` and
+`EMAIL_NOT_VERIFIED` map to 403 `EMAIL_NOT_VERIFIED`; the password lockout check
+still takes precedence. A verification rejection during session revalidation
+clears remembered credentials rather than enabling offline restoration.
+
+The server returns 201 with `user`, `status:"pending_verification"`,
+`verificationRequired:true` and `verificationEmailSent:true/false`, never a
+session. If sending fails after creation, `verificationErrorCode` identifies
+`EMAIL_DELIVERY_FAILED`, `RESEND_RATE_LIMITED` or `VERIFICATION_UNAVAILABLE`.
+The pending account is retained and the UI offers resend; the user should not
+repeat registration. `verificationEmailSent:true` means the portal accepted
+its send operation, not that the inbox received the email.
+
+Tokens have 256-bit entropy, a maximum 24-hour life, one activation purpose and
+explicit bindings to both the domain and Auth UUIDs and current email. Only
+hashes are stored. Resend replaces earlier live tokens, with a 60-second
+minimum interval and five accepted attempts per rolling hour, including
+unknown addresses. Resend and activation lock Auth, profile and token in that
+order. Native confirmation never replaces the activation proof.
+
+**Release is blocked by server credentials/SMTP and coordinated database/Edge
+deployment.** Live checks on 2 December confirmed health 200, invalid verification
+requests returning 400 `VALIDATION_FAILED`, and valid-shaped test requests to
+both verification routes returning 503 `VERIFICATION_UNAVAILABLE`. The browser
+page and `/assets/index-CXwdw1tj.js` returned 200; the downloaded asset contains
+the activation view and both API paths. The portal routing/view deployment is
+therefore present, while the actual service remains unavailable.
+
+The server report lists missing `SUPABASE_SERVICE_ROLE_KEY`, `SMTP_HOST`,
+`SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` and `SMTP_FROM`. Supply their values through
+secure server configuration, not chat or a source bundle. It reports no shared
+migration or Edge Function deployment. This mobile task has also made no hosted
+database/Auth changes or Edge deployments, and has sent no real-recipient email.
+
+The attached text report was readable, but its latest ZIP path did not exist
+locally, so its changed server source was not independently compared. A separate
+mobile-backend transfer package supplies the actual adapted migration, all
+three Edge Function source directories, migration prerequisites, verification
+tests and a SHA-256 manifest; it contains no runtime credentials. Complete the
+following coordinated release:
+
+1. Back up the shared database and inventory legacy customers, exact Auth/domain
+   mappings and trusted staff links. Hold customer registration/cloud access
+   during the coordinated schema/API change.
+2. Confirm the deployed portal routes/view and `FRONTEND_URL` above. Configure
+   its Supabase server credential and SMTP sender/credentials, and validate
+   operator access and SMTP readiness before starting the database cutover.
+   Keep values on the server. Inspect existing Supabase migration history and
+   apply only missing prerequisites followed by the adapted migration; do not
+   rerun applied migrations or use the portal's destructive master schema.
+3. Apply Auth settings with signup confirmation and secure email-change
+   confirmation enabled. Keep the recovery template/OTP policy and API lockout
+   controls. The hosted configuration helper now requests these settings; it
+   does not configure SMTP or bypass missing operator permissions.
+4. Set the Edge-only verification API URL, deploy `client-account`,
+   `client-bookings` and `client-data` together with their shared auth backend,
+   and build the updated Flutter client. Registration checks configuration and
+   the migration readiness RPC before creating an identity.
+5. Exercise a disposable account through registration, delivered link, denied
+   login, activation and approved login/refresh. Verify legacy migration,
+   pending recovery/native JWT rejection, email changes, suspended accounts,
+   direct favourites RLS, expiry/reuse/resend and staff portal regressions.
+
+Local validation: 109 targeted Flutter tests, the backend/security/helper suite,
+170 PostgreSQL/WASM verification assertions, six full schema replay scenarios,
+and clean targeted Dart analysis. The database tests execute the migration and
+RPCs without network access. They do not prove SMTP delivery, a real Supabase
+Auth service integration or multi-connection PostgreSQL concurrency. Before
+rollback, hold registration and retain pending/legacy state and verification
+gates; do not bulk-confirm accounts or restore an activation-bypassing policy.
+
 The mobile app calls the `client-account` Edge Function for registration, login,
-profile changes, password changes, deletion, and password recovery. Signup does
-**not** send an activation email or block login for verification: those two
-requirements are deliberately excluded. Recovery still requires a working email
-delivery service.
+profile changes, password changes, deletion and recovery. The existing
+verification resend endpoint remains available for legacy clients.
 
 The client receives only the project URL, a **publishable** key, and its own
 session tokens. Never put a secret/service-role key in Flutter defines, assets,
@@ -132,8 +302,10 @@ records through an email match.
    the native Auth API directly. Do not release until the direct API acceptance
    test below rejects missing/incorrect current passwords. If the setting is
    unavailable, use a compatible Auth version/project before release. Leave email
-   nonce-based **Secure password change** off for this flow. The Edge separately
-   verifies the current password before its privileged mutation. See
+   nonce-based **Secure password change** off for this flow. The mobile app uses
+   the Edge API, which authorizes password changes with the verified live session
+   and does not ask for the current password. The native provider setting is a
+   separate policy for direct Auth API clients. See
    [Supabase password security](https://supabase.com/docs/guides/auth/password-security).
    Self-hosted Auth exposes
    `GOTRUE_SECURITY_UPDATE_PASSWORD_REQUIRE_CURRENT_PASSWORD=true`, corresponding
@@ -143,10 +315,10 @@ records through an email match.
    [hosted Auth helper](../tool/configure_hosted_auth.cjs) applies it through the
    supported Management API, with target binding and non-secret readback.
    Locally, `npm run supabase:start` applies it through the scoped runtime helper.
-7. Disable signup email confirmation and secure double email change confirmation.
-   Registration uses admin `createUser(email_confirm: true)`; authenticated
-   profile email changes are applied immediately with `email_confirm: true`.
-   No claim is made that users have proved mailbox ownership.
+7. Enable native signup email confirmation and secure email-change confirmation.
+   Mobile registration uses admin `createUser(email_confirm: true)` with trusted
+   app metadata set only by the Edge Function. Customer email changes still
+   require activation of the new mailbox.
 8. Keep refresh-token rotation enabled, choose a short access-token expiry
    (the local configuration uses 15 minutes), and retain native Auth rate limits
    for direct signup, login, refresh and OTP requests. **Keep CAPTCHA disabled**:
@@ -190,7 +362,7 @@ by the Edge validator and the configured Auth password policy.
 The former implementation required a paid native Auth hook and therefore
 returned this error on the current plan. The approved API-lockout implementation
 replaces that dependency with [service-only security RPCs](supabase_api_lockout.md).
-Apply all seven migrations and deploy both updated Edge Functions. The missing
+Apply all repository migrations and deploy the three Edge Functions. The missing
 paid hook is no longer a login blocker. If this error persists, inspect the
 begin/finish password-check RPC permissions and the server's standard Supabase
 environment; do not put a service key into the mobile configuration.
@@ -204,14 +376,15 @@ still belongs to that user in `auth.sessions` and has CarCare API approval.
 
 | Action | Additional JSON fields | Result |
 |---|---|---|
-| `register` | `name`, `email`, `password` | `{user}`; no login session |
+| `register` | `name`, `email`, `password` | `201 {user, session}`; no activation email |
 | `login` | `email`, `password` | `{session}` |
 | `refresh` | `refresh_token` | `{session}` |
 | `account` | none | `{user}` |
-| `update_profile` | `name`, `email` | `{user}` |
-| `change_password` | `current_password`, `new_password` | `{session}` |
-| `delete_account` | `password` | `{ok:true}` |
+| `update_profile` | `name`, `email`, optional `phone` | `{user}`; changed email also returns pending verification |
+| `change_password` | `new_password` | `{session}` |
+| `delete_account` | none | `{ok:true}` |
 | `recover` | `email` | `{ok:true}` regardless of account/delivery outcome; quota rejection returns 429 |
+| `resend_verification` | `email` | Generic 202 `{ok:true,message}`; 429 on throttling |
 | `reset_password` | `email`, `token`, `new_password` | `{ok:true}` |
 | `logout` | none | `{ok:true}` |
 
@@ -224,7 +397,7 @@ Responses are `Cache-Control: no-store` and never include raw provider errors.
 Failures use `{error:{code,message,locked_until?:ISO8601}}` with a 4xx status,
 or 503 for provider/configuration failures. Main codes are `invalid_input`,
 `invalid_password`, `invalid_credentials`, `account_locked`, `email_exists`,
-`same_password`, `current_password_invalid`, `invalid_recovery_code`, `invalid_session`, `rate_limited`,
+`invalid_recovery_code`, `invalid_session`, `rate_limited`,
 `account_setup_required`, and `account_service_error`. A lock returns 429 and
 its server deadline. Invalid credentials use a generic message. Recovery request
 success does not reveal account existence or SMTP delivery status. Quota checks
@@ -263,15 +436,16 @@ specifically covers public Edge actions that would otherwise reach admin APIs.
   permitted account cache, not a second Supabase password/hash. The stable Auth
   UUID is the account authority; an email match must not claim an existing local
   account's records.
-- Profile name/email changes require a live session without asking for another
-  password. Password change and deletion reauthenticate the actual bearer user's
-  current email in a fresh isolated Auth client and require the returned UUID to
-  match. Request fields can never select another deletion/update target.
+- Profile changes, password changes and deletion require a verified live session
+  without asking for the current password. Request fields can never select
+  another deletion/update target. Deletion calls the administrator API with the
+  verified bearer's UUID directly; it no longer performs a second password
+  sign-in that could fail under login lockout or provider throttling.
 - Password change updates the password, globally revokes previous refresh
   sessions, then creates and returns a replacement session. If the provider
   fails after changing the password, an error may be returned even though the
-  password changed; the user can sign in using the new password. Raw temporary
-  proof sessions are never returned.
+  password changed; the user can sign in using the new password. The replacement
+  session's UUID must match the caller before it is returned.
 - Recovery verifies the emailed OTP server-side, updates the password, globally
   revokes sessions, then returns only `{ok:true}`. A temporary recovery session
   is never sent to the app, including on update failure. Supabase's public Auth
@@ -351,8 +525,8 @@ Before marking deployment complete, test against a dedicated test account:
 4. Confirm native Auth attempts do not increment the API counter, and a fresh
    native-only session cannot call CarCare's account, booking or refresh routes.
    Missing security RPCs must fail closed without returning a tentative session.
-5. Update name/email without a password. Change password with an incorrect then
-   correct current password. Verify old refresh tokens fail and the new session
+5. Update name/email without a password. Change password with only a valid new
+   password and a live approved bearer. Verify old refresh tokens fail and the new session
    works. Separately send native **PUT `/auth/v1/user`** requests with a valid
    ordinary password-login bearer token and a new password: omission of
    `current_password` and an incorrect value must both fail; a correct value must
@@ -362,8 +536,9 @@ Before marking deployment complete, test against a dedicated test account:
 6. Request recovery for known/unknown emails: identical response. Use the delivered
    OTP to reset, confirm it is single-use/expiring, no session is returned, the
    old password/refresh tokens fail, and new-password login works.
-7. Attempt deletion with a wrong password, mismatched target fields, expired and
-   revoked JWTs. Then delete correctly; verify remote cascades and local scoped
+7. Attempt deletion with mismatched target fields, expired and revoked JWTs.
+   Then delete using only a live approved bearer, including during password-login
+   lockout; verify remote cascades and local scoped
    erasure. Other users and their local records must remain intact.
 8. On the disposable project, exhaust recipient and project quotas for public
    registration/recovery/reset. Confirm 429 and that no provider operation occurs

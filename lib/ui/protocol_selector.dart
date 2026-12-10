@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../l10n/locale_controller.dart';
+import '../models/vehicle_protocol_catalog.dart';
 import '../models/vehicle_protocol_option.dart';
 
 class VehicleProtocolSelector extends StatefulWidget {
@@ -9,57 +11,22 @@ class VehicleProtocolSelector extends StatefulWidget {
     super.key,
     required this.options,
     this.selectedId,
-    this.showAllObdProtocols = false,
   });
 
   final List<VehicleProtocolOption> options;
   final String? selectedId;
-  final bool showAllObdProtocols;
 
   @override
   State<VehicleProtocolSelector> createState() =>
       _VehicleProtocolSelectorState();
 }
 
-class _VehicleProtocolSelectorState extends State<VehicleProtocolSelector>
-    with SingleTickerProviderStateMixin {
-  static const _brands = ['Proton', 'Toyota'];
-  static const _toyotaHint =
-      "If you can't find a profile for your model, choose a profile by years:\n"
-      'OBD-II / EOBD ~1999-2008 K-Line/KWP + extra sensors\n'
-      'OBD-II / EOBD ~2006-2009 CAN + extra sensors\n'
-      'OBD-II / EOBD ~2010-2022 CAN + extra sensors\n'
-      'OBD-II / EOBD ~2016 - n.d. CAN + extra sensors\n'
-      'Periods are not exact and overlap.\n'
-      'If you have a Japanese domestic market car with a CAN bus, use JOBD JDM CAN.\n'
-      "If you don't know what to choose - select OBDII/EOBD (the very first item in the list).\n\n"
-      'CarCare provides standard OBD readings only. Extra sensors and custom '
-      'readers, including JOBD, are not included.';
-  final _brandSearch = TextEditingController();
+class _VehicleProtocolSelectorState extends State<VehicleProtocolSelector> {
   final _profileSearch = TextEditingController();
-  late final TabController _toyotaTabs;
-  int _lastToyotaTabIndex = 0;
   Timer? _searchDebounce;
   String? _brand;
-  String _brandQuery = '';
   String _profileQuery = '';
   bool _applying = false;
-
-  bool get _showObdProtocols => _brand == 'Toyota' && _toyotaTabs.index == 1;
-
-  @override
-  void initState() {
-    super.initState();
-    _toyotaTabs = TabController(length: 2, vsync: this)
-      ..addListener(_toyotaTabChanged);
-  }
-
-  VehicleProtocolOption? get _selectedOption {
-    for (final option in widget.options) {
-      if (option.id == widget.selectedId) return option;
-    }
-    return null;
-  }
 
   static List<String> _words(String query) => query
       .trim()
@@ -68,49 +35,20 @@ class _VehicleProtocolSelectorState extends State<VehicleProtocolSelector>
       .where((word) => word.isNotEmpty)
       .toList();
 
-  void _searchChanged(String value, {required bool profiles}) {
+  void _searchChanged(String value) {
     _searchDebounce?.cancel();
     setState(() {});
     _searchDebounce = Timer(const Duration(milliseconds: 500), () {
       if (!mounted) return;
-      setState(() {
-        if (profiles) {
-          _profileQuery = value;
-        } else {
-          _brandQuery = value;
-        }
-      });
+      setState(() => _profileQuery = value);
     });
   }
 
   void _openBrand(String brand) {
     _searchDebounce?.cancel();
     FocusScope.of(context).unfocus();
-    if (brand == 'Toyota') {
-      final selected = _selectedOption;
-      _lastToyotaTabIndex =
-          selected != null &&
-              selected.brand == 'Toyota' &&
-              selected.isObdProtocol
-          ? 1
-          : 0;
-      _toyotaTabs.index = _lastToyotaTabIndex;
-    }
     setState(() {
       _brand = brand;
-      _brandQuery = _brandSearch.text;
-      _profileQuery = '';
-      _profileSearch.clear();
-    });
-  }
-
-  void _toyotaTabChanged() {
-    if (_toyotaTabs.index == _lastToyotaTabIndex) return;
-    _lastToyotaTabIndex = _toyotaTabs.index;
-    if (_brand != 'Toyota') return;
-    _searchDebounce?.cancel();
-    FocusScope.of(context).unfocus();
-    setState(() {
       _profileQuery = '';
       _profileSearch.clear();
     });
@@ -127,7 +65,7 @@ class _VehicleProtocolSelectorState extends State<VehicleProtocolSelector>
     final apply = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Apply selected profile?'),
+        title: const LocalizedText('Apply selected profile?'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -148,11 +86,11 @@ class _VehicleProtocolSelectorState extends State<VehicleProtocolSelector>
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Cancel'),
+            child: const LocalizedText('Cancel'),
           ),
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('OK'),
+            child: const LocalizedText('OK'),
           ),
         ],
       ),
@@ -170,199 +108,141 @@ class _VehicleProtocolSelectorState extends State<VehicleProtocolSelector>
   @override
   void dispose() {
     _searchDebounce?.cancel();
-    _toyotaTabs.dispose();
-    _brandSearch.dispose();
     _profileSearch.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final profiles = _brand != null;
-    final search = profiles ? _profileSearch : _brandSearch;
-    final words = _words(profiles ? _profileQuery : _brandQuery);
-    final brands = _brands
-        .where(
-          (brand) => words.every((word) => brand.toLowerCase().contains(word)),
-        )
-        .toList();
-    final options = widget.options
-        .where(
-          (option) =>
-              option.brand == _brand &&
-              (_brand != 'Toyota' ||
-                  option.isObdProtocol == _showObdProtocols) &&
-              (!_showObdProtocols || widget.showAllObdProtocols ||
-                  option.elmProtocolNumber == 4) &&
-              words.every(
-                (word) =>
-                    option.name.toLowerCase().contains(word) ||
-                    option.description.toLowerCase().contains(word),
-              ),
-        )
-        .toList();
-    if (_showObdProtocols) {
-      options.sort(
-        (a, b) => (a.elmProtocolNumber ?? 10).compareTo(
-          b.elmProtocolNumber ?? 10,
-        ),
-      );
-    }
-    final count = profiles ? options.length : brands.length;
+    Localizations.localeOf(context);
+    final brand = _brand;
+    final universalId = VehicleProtocolCatalog.defaultOption.id;
+    final universal = widget.options
+        .where((option) => option.id == universalId)
+        .firstOrNull;
+    final brandOptions = widget.options.where(
+      (option) => option.id != universalId,
+    );
     return PopScope<VehicleProtocolOption>(
-      canPop: !profiles || _applying,
+      canPop: brand == null || _applying,
       onPopInvokedWithResult: (didPop, result) {
         if (!didPop) _showBrands();
       },
       child: Scaffold(
         appBar: AppBar(
           leading: BackButton(
-            onPressed: profiles
-                ? _showBrands
-                : () => Navigator.of(context).maybePop(),
+            onPressed: brand == null
+                ? () => Navigator.of(context).maybePop()
+                : _showBrands,
           ),
-          title: Text(_brand ?? 'Connection profile'),
-          actions: [
-            if (_brand == 'Toyota' && !_showObdProtocols)
-              IconButton(
-                tooltip: 'Toyota profile guide',
-                icon: const Icon(Icons.info_outline),
-                onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (dialogContext) => AlertDialog(
-                    title: const Text('Toyota profile guide'),
-                    content: const SingleChildScrollView(
-                      child: Text(_toyotaHint),
-                    ),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(dialogContext),
-                        child: const Text('Close'),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-          ],
-          bottom: _brand == 'Toyota'
-              ? TabBar(
-                  controller: _toyotaTabs,
-                  tabs: const [
-                    Tab(
-                      key: ValueKey('toyota_vehicle_profiles_tab'),
-                      text: 'Vehicle profiles',
-                    ),
-                    Tab(
-                      key: ValueKey('toyota_obd_protocols_tab'),
-                      text: 'OBD protocols',
-                    ),
-                  ],
-                )
-              : null,
+          title: Text(brand ?? 'Connection profile'),
         ),
         body: SafeArea(
           top: false,
-          child: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: TextField(
-                  key: ValueKey(
-                    profiles
-                        ? 'protocol_profile_search'
-                        : 'protocol_brand_search',
-                  ),
-                  controller: search,
-                  onChanged: (value) =>
-                      _searchChanged(value, profiles: profiles),
-                  decoration: InputDecoration(
-                    hintText: _showObdProtocols
-                        ? 'Search OBD protocols'
-                        : profiles
-                        ? 'Search connection profiles'
-                        : 'Search brand',
-                    prefixIcon: const Icon(Icons.search),
-                    suffixIcon: search.text.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: 'Clear search',
-                            icon: const Icon(Icons.clear),
-                            onPressed: () {
-                              search.clear();
-                              _searchChanged('', profiles: profiles);
-                            },
-                          ),
-                    border: const OutlineInputBorder(),
-                  ),
-                ),
-              ),
-              const Divider(height: 1),
-              Expanded(
-                child: count == 0
-                    ? Center(
-                        child: Text(
-                          _showObdProtocols
-                              ? 'No matching protocols'
-                              : profiles
-                              ? 'No matching profiles'
-                              : 'No matching brands',
+          child: brand == null
+              ? ListView(
+                  children: [
+                    if (universal != null) _profileTile(universal),
+                    for (final brand
+                        in brandOptions.map((o) => o.brand).toSet()) ...[
+                      const Divider(height: 1, indent: 16),
+                      ListTile(
+                        key: ValueKey('protocol_brand_${brand.toLowerCase()}'),
+                        title: Text(brand),
+                        minVerticalPadding: 16,
+                        trailing: Icon(
+                          brandOptions.any(
+                                (option) =>
+                                    option.brand == brand &&
+                                    option.id == widget.selectedId,
+                              )
+                              ? Icons.check_circle
+                              : Icons.chevron_right,
                         ),
-                      )
-                    : ListView.separated(
-                        keyboardDismissBehavior:
-                            ScrollViewKeyboardDismissBehavior.onDrag,
-                        itemCount: count,
-                        separatorBuilder: (_, _) =>
-                            const Divider(height: 1, indent: 16),
-                        itemBuilder: (context, index) {
-                          if (!profiles) {
-                            final brand = brands[index];
-                            return ListTile(
-                              key: ValueKey(
-                                'protocol_brand_${brand.toLowerCase()}',
-                              ),
-                              title: Text(brand),
-                              minVerticalPadding: 16,
-                              trailing: Icon(
-                                brand == _selectedOption?.brand
-                                    ? Icons.check_circle
-                                    : Icons.chevron_right,
-                              ),
-                              onTap: () => _openBrand(brand),
-                            );
-                          }
-                          final option = options[index];
-                          return ListTile(
-                            key: ValueKey('protocol_option_${option.id}'),
-                            title: Text(option.name),
-                            minVerticalPadding: 14,
-                            subtitle: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                if (option.description.isNotEmpty)
-                                  Text(
-                                    option.description,
-                                    maxLines: 3,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                if (!option.supported)
-                                  const Text('Vehicle connection unavailable'),
-                              ],
-                            ),
-                            trailing: Icon(
-                              option.id == widget.selectedId
-                                  ? Icons.check_circle
-                                  : Icons.chevron_right,
-                            ),
-                            onTap: () => _showProfile(option),
-                          );
-                        },
+                        onTap: () => _openBrand(brand),
                       ),
-              ),
-            ],
-          ),
+                    ],
+                  ],
+                )
+              : _brandProfiles(brandOptions.where((o) => o.brand == brand)),
         ),
       ),
+    );
+  }
+
+  Widget _brandProfiles(Iterable<VehicleProtocolOption> brandOptions) {
+    final words = _words(_profileQuery);
+    final options = brandOptions.where((option) {
+      final name = option.name.toLowerCase();
+      final description = option.description.toLowerCase();
+      return words.every(
+        (word) => name.contains(word) || description.contains(word),
+      );
+    }).toList();
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: TextField(
+            key: const ValueKey('protocol_profile_search'),
+            controller: _profileSearch,
+            onChanged: _searchChanged,
+            decoration: InputDecoration(
+              hintText: 'Search connection profiles',
+              prefixIcon: const Icon(Icons.search),
+              suffixIcon: _profileSearch.text.isEmpty
+                  ? null
+                  : IconButton(
+                      tooltip: CarCareLocale.text('Clear search'),
+                      icon: const Icon(Icons.clear),
+                      onPressed: () {
+                        _profileSearch.clear();
+                        _searchChanged('');
+                      },
+                    ),
+              border: const OutlineInputBorder(),
+            ),
+          ),
+        ),
+        const Divider(height: 1),
+        Expanded(
+          child: options.isEmpty
+              ? const Center(child: LocalizedText('No matching profiles'))
+              : ListView.separated(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  itemCount: options.length,
+                  separatorBuilder: (_, _) =>
+                      const Divider(height: 1, indent: 16),
+                  itemBuilder: (context, index) => _profileTile(options[index]),
+                ),
+        ),
+      ],
+    );
+  }
+
+  Widget _profileTile(VehicleProtocolOption option) {
+    final selected = option.id == widget.selectedId;
+    return ListTile(
+      key: ValueKey('protocol_option_${option.id}'),
+      title: Text(option.name),
+      minVerticalPadding: 14,
+      selected: selected,
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (option.description.isNotEmpty)
+            Text(
+              option.description,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+            ),
+          if (!option.supported)
+            const LocalizedText('Vehicle connection unavailable'),
+        ],
+      ),
+      trailing: Icon(selected ? Icons.check_circle : Icons.chevron_right),
+      onTap: () => _showProfile(option),
     );
   }
 }

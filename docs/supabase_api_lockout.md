@@ -16,7 +16,9 @@ lockout tables or logged.
 
 Three consecutive invalid password checks through CarCare's API lock further
 API password checks for 15 minutes, including checks with the correct password.
-Login and current-password proof for changes/deletion use the same counter.
+Login and the replacement sign-in after password change use this counter.
+Account deletion uses the verified live session directly, so failed-login spam
+cannot block an already signed-in customer from deleting their account.
 Successful password verification resets consecutive failures after any lock has
 expired. Provider outages, throttling and unconfirmed-email errors do not count
 as wrong passwords. A recovery OTP is a separate proof and does not reset a
@@ -83,7 +85,7 @@ the current backend does not invoke or depend on it.
 Validation includes 58 account/booking/coordinator Node tests, 62 transactional
 PostgreSQL tests, six complete schema replay scenarios, and real local/hosted
 disposable-account acceptance. The live checks cover normal login, approved
-refresh, native-only rejection, current-password proof, weak-password rejection,
+refresh, native-only rejection, session-authorized password changes, weak-password rejection,
 password replacement/revocation, three concurrent failures, lock/expiry/reset,
 active-session preservation, profile updates, deletion and scoped cleanup.
 Local SMTP recovery, code reuse, ten-minute expiry and session revocation were

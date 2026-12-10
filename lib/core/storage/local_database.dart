@@ -3,10 +3,16 @@ import 'package:sqflite/sqflite.dart';
 
 /// Single local database, with an injectable factory/path for SQLite tests.
 class LocalDatabase {
-  LocalDatabase({DatabaseFactory? factory, this.path})
-    : _factory = factory ?? databaseFactory;
-  static const schemaVersion = 4;
+  LocalDatabase({
+    DatabaseFactory? factory,
+    this.path,
+    this.singleInstance = true,
+  }) : _factory = factory ?? databaseFactory;
+  static const schemaVersion = 5;
+  // Reserved device workspace; never an authenticated or cloud identity.
+  static const guestOwnerId = 0;
   final DatabaseFactory _factory;
+  final bool singleInstance;
   final String? path;
   Future<Database>? _opening;
   Future<Database> get database => _opening ??= _open();
@@ -18,6 +24,7 @@ class LocalDatabase {
       dbPath,
       options: OpenDatabaseOptions(
         version: schemaVersion,
+        singleInstance: singleInstance,
         onConfigure: (db) async {
           await db.execute('PRAGMA foreign_keys = ON');
         },
@@ -71,6 +78,18 @@ class LocalDatabase {
       await db.execute(
         'ALTER TABLE remote_identities ADD COLUMN status INTEGER NOT NULL DEFAULT 1',
       );
+    }
+    if (from < 5 && to >= 5) {
+      await db.insert('users', {
+        'id': guestOwnerId,
+        'name': 'Guest',
+        // Not a valid login email; this row only satisfies local foreign keys.
+        'email': '__device_guest__',
+        'password_hash': '',
+        'password_salt': '',
+        'password_iterations': 0,
+        'created_at': DateTime.now().toUtc().millisecondsSinceEpoch,
+      });
     }
   }
 

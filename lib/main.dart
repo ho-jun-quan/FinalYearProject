@@ -1,4 +1,7 @@
+import 'package:carcare_mobileapp/l10n/locale_controller.dart';
 import 'package:flutter/material.dart';
+import 'l10n/app_localizations.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'bluetooth/classic_transport.dart';
 import 'ui/dashboard.dart';
@@ -35,6 +38,9 @@ class _CarCareBootstrapState extends State<CarCareBootstrap> {
         return CarCareApp(controller: snapshot.data!);
       }
       return MaterialApp(
+        locale: CarCareLocale.locale,
+        supportedLocales: AppLocalizations.supportedLocales,
+        localizationsDelegates: const [AppLocalizations.delegate,...GlobalMaterialLocalizations.delegates],
         theme: ThemeData(useMaterial3: true, colorSchemeSeed: Colors.red),
         home: Scaffold(
           body: Center(
@@ -44,14 +50,14 @@ class _CarCareBootstrapState extends State<CarCareBootstrap> {
                   ? Column(
 mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Text(
+                        const LocalizedText(
                           'CarCare could not start. Check the account configuration, connection and local storage, then retry. Your local data has not been reset.',
                         ),
                         const SizedBox(height: 12),
                         Text('${snapshot.error}'),
                         FilledButton(
                           onPressed: () => setState(() => startup = _start()),
-                          child: const Text('Retry'),
+                          child: const LocalizedText('Retry'),
                         ),
                       ],
                     )

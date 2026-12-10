@@ -1,0 +1,23 @@
+{
+  "healthRpm": ["Recorded engine speed: {rpm} rpm.", "Kelajuan enjin direkodkan: {rpm} rpm."],
+  "healthFuel": ["Recorded fuel level: {fuel}%.", "Paras bahan api direkodkan: {fuel}%."],
+  "healthMileage": ["Recorded mileage: {mileage} km ({source}).", "Perbatuan direkodkan: {mileage} km ({source})."],
+  "healthDtc": ["Recorded DTC {code}: {meaning}. Its current status is unknown.", "DTC direkodkan {code}: {meaning}. Status semasanya tidak diketahui."],
+  "healthInvestigate": ["A qualified mechanic should investigate the reported condition and identify its cause. A code alone does not identify a failed part.", "Mekanik bertauliah perlu menyiasat keadaan yang dilaporkan dan mengenal pasti puncanya. Kod sahaja tidak mengenal pasti komponen yang rosak."],
+  "healthMissingRpm": ["Engine-speed data is unavailable or unsupported.", "Data kelajuan enjin tidak tersedia atau tidak disokong."],
+  "healthMissingFuel": ["Fuel-level data is unavailable or unsupported.", "Data paras bahan api tidak tersedia atau tidak disokong."],
+  "healthEstimated": ["estimated", "anggaran"],
+  "healthManual": ["manual", "manual"],
+  "healthShowOriginal": ["View original English analysis", "Lihat analisis asal bahasa Inggeris"],
+  "healthTranslationUnavailable": ["Translation unavailable for this model output. The original English analysis is preserved.", "Terjemahan output model ini tidak tersedia. Analisis asal bahasa Inggeris dikekalkan."],
+  "maintenanceTitle": ["{name}: {status}", "{name}: {status}"],
+  "maintenanceDueBody": ["{plate}: service is due. Check your mileage and service date.", "{plate}: servis diperlukan. Semak perbatuan dan tarikh servis anda."],
+  "maintenanceSoonBody": ["{plate}: service is approaching. Check your mileage and service date.", "{plate}: masa servis hampir tiba. Semak perbatuan dan tarikh servis anda."],
+  "vehicleCount": ["{count} vehicles", "{count} kenderaan"],
+  "helloUser": ["Hello, {name}", "Helo, {name}"],
+  "genericError": ["Something went wrong. Please try again.", "Sesuatu tidak kena. Sila cuba lagi."],
+  "invalidCredentials": ["Email or password is incorrect.", "E-mel atau kata laluan tidak betul."],
+  "emailUnverified": ["Verify your email before signing in.", "Sahkan e-mel anda sebelum log masuk."],
+  "sessionExpired": ["Your session has expired. Please sign in again.", "Sesi anda telah tamat. Sila log masuk semula."],
+  "rateLimited": ["Too many attempts. Please try again later.", "Terlalu banyak percubaan. Sila cuba lagi kemudian."]
+}

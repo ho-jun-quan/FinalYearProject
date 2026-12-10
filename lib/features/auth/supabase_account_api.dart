@@ -100,8 +100,15 @@ class SupabaseAccountApiException extends AuthException {
   });
   final String code;
   final int status;
+  @override
+  bool get requiresEmailVerification => const {
+    'EMAIL_NOT_VERIFIED',
+    'email_not_verified',
+    'email_not_confirmed',
+  }.contains(code);
   bool get invalidSession =>
-      (code == 'account_inactive' ||
+      (requiresEmailVerification ||
+      code == 'account_inactive' ||
       status == 401 &&
           const {
             'invalid_session',
@@ -161,7 +168,7 @@ class HttpSupabaseAccountApi
     Map<String, Object?> values, {
     required String accessToken,
   }) {
-    if (functionName != 'client-bookings') {
+    if (!const {'client-bookings', 'client-data'}.contains(functionName)) {
       throw ArgumentError('Unsupported server function.');
     }
     return _request(
@@ -217,12 +224,22 @@ class HttpSupabaseAccountApi
           : 'account_service_error';
       // Only known codes are translated; do not trust arbitrary upstream text.
       final message = switch (code) {
+        'EMAIL_NOT_VERIFIED' || 'email_not_verified' || 'email_not_confirmed' =>
+          'Activate your account using the link in your email, then sign in.',
+        'RESEND_RATE_LIMITED' => 'Wait at least 60 seconds before resending. If you have made several requests, try again later.',
+        'EMAIL_DELIVERY_FAILED' =>
+          'The verification email could not be sent. Please try again later.',
+        'VERIFICATION_UNAVAILABLE' =>
+          'Email verification is unavailable. Please try again later.',
         'account_inactive' =>
           'Your account is inactive. Contact the administrator.',
         'legacy_account_link_required' => 'An administrator must link this existing portal account before it can be used.',
         'slot_unavailable' =>
           'That appointment slot is no longer available. Choose another slot.',
+        'diagnostics_expired' =>
+          'The attached readings have expired. Submit again to refresh them.',
         'workshop_unavailable' => 'This workshop is not accepting requests.',
+        'workshop_schedule_invalid' => 'This workshop has not configured valid opening hours. Choose another workshop.',
         'booking_conflict' || 'idempotency_conflict' =>
           'This request changed. Refresh its status before trying again.',
         'booking_not_found' =>
@@ -236,8 +253,7 @@ class HttpSupabaseAccountApi
           'Check this vehicle or maintenance record before retrying sync.',
         'invalid_booking' ||
         'invalid_input' => 'Check the request details and try again.',
-        'location_required' || 'location_stale' =>
-          'Capture a fresh GPS location before broadcasting this request.',
+        'location_required' || 'location_stale' => 'Enable location access and capture a fresh GPS location before sending this emergency request.',
         'no_nearby_workshops' =>
           'No participating workshops were found within the selected distance.',
         'schema_setup_required' => 'The workshop service needs configuration. Contact the administrator.',
@@ -270,7 +286,7 @@ class HttpSupabaseAccountApi
             : null,
       );
       if (!failure.invalidSession &&
-          (response.statusCode >= 500 ||
+          (failure.status >= 500 ||
               response.statusCode >= 300 && response.statusCode < 400 ||
               response.statusCode == 408)) {
         throw AccountServiceUnavailableException(message);

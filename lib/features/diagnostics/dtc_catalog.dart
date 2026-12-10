@@ -1,3 +1,8 @@
+import 'dart:convert';
+
+import 'package:flutter/services.dart';
+import '../../l10n/locale_controller.dart';
+
 enum FaultSeverity { information, warning, severe }
 
 class DtcDefinition {
@@ -8,6 +13,12 @@ class DtcDefinition {
     this.severity, {
     this.systemCategory,
     this.defaultTasks = const [],
+    this.explanation =
+        'A vehicle computer reported a fault. Workshop diagnosis is needed.',
+    this.referenceSeverity = 'Undetermined',
+    this.drive = 'Undetermined',
+    this.manufacturerSpecific = false,
+    this.source = 'Existing verified description',
   });
   final String code;
   final String description;
@@ -15,10 +26,36 @@ class DtcDefinition {
   final FaultSeverity severity;
   final String? systemCategory;
   final List<String> defaultTasks;
-  bool get severe => severity == FaultSeverity.severe;
+  final String explanation;
+  final String referenceSeverity;
+  final String drive;
+  final bool manufacturerSpecific;
+  final String source;
+  String get localizedDescription => DtcCatalog.localizedField(code, 'technicalDescription', description);
+  String get localizedExplanation => DtcCatalog.localizedField(code, 'plainEnglishExplanation', explanation);
+  String get localizedDetailsText => [
+    localizedExplanation,
+    '${CarCareLocale.text('System:')} ${DtcCatalog.localizedField(code, 'affectedSystem', systemCategory ?? 'Undetermined')}',
+    '${CarCareLocale.text('Severity:')} ${DtcCatalog.localizedField(code, 'severity', referenceSeverity)}',
+    '${CarCareLocale.text('Driving recommendation:')} ${DtcCatalog.localizedField(code, 'drivingRecommendation', advice)}',
+    if (manufacturerSpecific) CarCareLocale.text('Manufacturer-specific: meaning can vary by vehicle; this is the reference meaning.'),
+    '${CarCareLocale.text('Source:')} $source',
+  ].join('\n');
+  String get localizedMetadataText => '$code · $localizedDescription\n$localizedDetailsText';
+  // Alert eligibility comes only from the supplied document's DRIVE? column.
+  bool get severe => drive == 'No';
+  String get metadataText => '$code · $description\n$detailsText';
+  String get detailsText => [
+    explanation,
+    'System: ${systemCategory ?? 'Undetermined'}',
+    'Severity: $referenceSeverity',
+    'Driving recommendation: $advice',
+    if (manufacturerSpecific) 'Manufacturer-specific: meaning can vary by vehicle; this is the reference meaning.',
+    'Source: $source',
+  ].join('\n');
 
   static DtcDefinition fromProtocol(Map<String, Object?> row) {
-    final code = row['code'] as String;
+    final code = (row['code'] as String).trim().toUpperCase();
     final fallback = DtcCatalog.lookup(code);
     final level = switch ((row['severity'] as String? ?? '').toLowerCase()) {
       'critical' || 'high' || 'severe' => FaultSeverity.severe,
@@ -31,7 +68,8 @@ class DtcDefinition {
       row['description'] as String? ?? fallback.description,
       fallback.advice,
       level.index > fallback.severity.index ? level : fallback.severity,
-      systemCategory: row['systemCategory'] as String?,
+      systemCategory:
+          row['systemCategory'] as String? ?? fallback.systemCategory,
       defaultTasks: tasks is List
           ? [
               for (final task in tasks)
@@ -41,12 +79,79 @@ class DtcDefinition {
                   task['description'] as String,
             ]
           : const [],
+      explanation:
+          row['plainEnglishExplanation'] as String? ?? fallback.explanation,
+      referenceSeverity: fallback.referenceSeverity,
+      drive: fallback.drive,
+      manufacturerSpecific: fallback.manufacturerSpecific,
+      source:
+          'Vehicle/workshop definition; driving classification: ${fallback.source}',
     );
   }
 }
 
 /// Offline generic SAE reference. A reported condition is not a diagnosis.
 abstract final class DtcCatalog {
+  static final Map<String, Map<String, String>> _malay = {};
+  /// Read-time presentation only: severity, drive flags and wire values never
+  /// depend on a translated description.
+  static String localizedField(String code, String field, String fallback) {
+    if (CarCareLocale.locale.languageCode != 'ms') return fallback;
+    return _malay[code]?[field] ?? CarCareLocale.text(fallback);
+  }
+  static Map<String, DtcDefinition> _reference = {};
+  static Future<void>? _loading;
+  static Future<void> load() {
+    if (_reference.isNotEmpty) return Future.value();
+    return _loading ??= _load().catchError((Object error) {
+      _loading = null;
+      throw error;
+    });
+  }
+
+  static Future<void> _load() async {
+    final bytes = await rootBundle.load(
+      'assets/diagnostics/dtc_reference.json',
+    );
+    final data = jsonDecode(
+      utf8.decode(
+        bytes.buffer.asUint8List(bytes.offsetInBytes, bytes.lengthInBytes),
+      ),
+    ) as Map<String, dynamic>;
+    final rows = (data['entries'] as List).cast<Map<String, dynamic>>();
+    for (final row in rows) {
+      final localized = (row['localizations'] as Map?)?['ms_MY'];
+      if (localized is Map) {
+        _malay[row['code'] as String] = localized.map(
+          (key, value) => MapEntry(key as String, value as String));
+      }
+    }
+    if (rows.length != 1387 ||
+        rows.map((r) => r['code']).toSet().length != 1387) {
+      throw StateError('The bundled DTC reference is incomplete.');
+    }
+    _reference = {
+      for (final row in rows)
+        row['code'] as String: DtcDefinition(
+          row['code'] as String,
+          row['technicalDescription'] as String,
+          row['drivingRecommendation'] as String,
+          switch (row['severity']) {
+            'Critical' || 'High' => FaultSeverity.severe,
+            'Medium' => FaultSeverity.warning,
+            _ => FaultSeverity.information,
+          },
+          systemCategory: row['affectedSystem'] as String,
+          explanation: row['plainEnglishExplanation'] as String,
+          referenceSeverity: row['severity'] as String,
+          drive: row['drive'] as String,
+          manufacturerSpecific: row['manufacturerSpecific'] as bool,
+          source: 'Complete OBD2 codes list (2026), page ${row['sourcePage']}',
+        ),
+    };
+  }
+
+  static int get entryCount => _reference.length;
   static const _definitions = <String, DtcDefinition>{
     'P0100': DtcDefinition(
       'P0100',
@@ -171,12 +276,20 @@ abstract final class DtcCatalog {
   };
   static DtcDefinition lookup(String code) {
     final normalized = code.trim().toUpperCase();
-    return _definitions[normalized] ??
+    return _reference[normalized] ??
+        _definitions[normalized] ??
         DtcDefinition(
           normalized,
           'Description not available in the local reference',
-          'Record this code and seek manufacturer-specific workshop guidance. Severity is unknown.',
+          'Unknown fault: severity and driving safety are undetermined. Seek vehicle-specific workshop guidance.',
           FaultSeverity.information,
+          manufacturerSpecific:
+              normalized.length == 5 &&
+              (normalized[1] == '1' ||
+                  ('BCU'.contains(normalized[0]) && normalized[1] == '2') ||
+                  (normalized.compareTo('P3000') >= 0 &&
+                      normalized.compareTo('P3399') <= 0)),
+          source: 'No matching local reference',
         );
   }
 

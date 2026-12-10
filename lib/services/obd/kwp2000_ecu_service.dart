@@ -464,6 +464,29 @@ class KWP2000ECUService extends ObdSession {
     }
   }
 
+  @override
+  Future<void> clearDtcs() async {
+    _requireConnected();
+    if (!canClearDtcs) {
+      throw UnsupportedError(
+        'DTC clearing is unavailable for this ECU profile.',
+      );
+    }
+    final generation = _generation;
+    await _serialize(() async {
+      _checkAttempt(generation);
+      _requireConnected();
+      await _parsed(
+        '04',
+        ObdStage.dtcClear,
+        (response) => ObdParser.dtcClearAcknowledgement(
+          _generic ? response : _payload(response, '04'),
+        ),
+        generation,
+      );
+    });
+  }
+
   void startKeepAliveLoop() {
     if (_disposed ||
         _state != ECUConnectionState.connected ||

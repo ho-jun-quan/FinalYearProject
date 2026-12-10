@@ -1,3 +1,4 @@
+import 'package:carcare_mobileapp/l10n/locale_controller.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -34,13 +35,13 @@ class _RecordedHealthScreenState extends State<RecordedHealthScreen>
 
   void _rememberContext() {
     _vehicleId = widget.app.selectedVehicle?.id;
-    _ownerId = widget.app.user?.id;
+    _ownerId = widget.app.ownerId;
     _urgent = widget.app.diagnostics.severeFault;
   }
 
   void _contextChanged() {
     if (_vehicleId != widget.app.selectedVehicle?.id ||
-        _ownerId != widget.app.user?.id ||
+        _ownerId != widget.app.ownerId ||
         _urgent != widget.app.diagnostics.severeFault) {
       _request++;
       unawaited(widget.app.health.unload().catchError((Object _) {}));
@@ -57,8 +58,8 @@ class _RecordedHealthScreenState extends State<RecordedHealthScreen>
 
   Future<void> _load({bool replay = false}) async {
     final vehicle = widget.app.selectedVehicle;
-    final owner = widget.app.user?.id;
-    if (vehicle == null || owner == null) {
+    final owner = widget.app.ownerId;
+    if (vehicle == null) {
       if (mounted) {
         setState(() {
           _loading = false;
@@ -90,7 +91,7 @@ class _RecordedHealthScreenState extends State<RecordedHealthScreen>
             );
       if (!mounted ||
           request != _request ||
-          widget.app.user?.id != owner ||
+          widget.app.ownerId != owner ||
           widget.app.selectedVehicle?.id != vehicle.id) {
         return;
       }
@@ -140,10 +141,11 @@ class _RecordedHealthScreenState extends State<RecordedHealthScreen>
 
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
     final assessment = _assessment;
     final vehicle = widget.app.selectedVehicle;
     return Scaffold(
-      appBar: AppBar(title: const Text('Recorded Vehicle Information')),
+      appBar: AppBar(title: const LocalizedText('Recorded Vehicle Information')),
       body: ContentList(
         children: [
           const Icon(Icons.history_outlined, size: 56),
@@ -152,11 +154,11 @@ class _RecordedHealthScreenState extends State<RecordedHealthScreen>
           ),
           if (_loading) ...[
             const Center(child: CircularProgressIndicator()),
-            const Text('Preparing your offline explanation…'),
+            const LocalizedText('Preparing your offline explanation…'),
             TextButton.icon(
               onPressed: () => _stop(),
               icon: const Icon(Icons.stop_circle_outlined),
-              label: const Text('Cancel'),
+              label: const LocalizedText('Cancel'),
             ),
           ],
           if (_notice != null) MessageCard(_notice!),
@@ -174,7 +176,7 @@ class _RecordedHealthScreenState extends State<RecordedHealthScreen>
             if (assessment.severity == 'urgent' && assessment.action != null)
               MessageCard(assessment.action!),
             if (assessment.usedOfflineExplanation)
-              const Text('Generated offline · limited to this recorded RPM'),
+              const LocalizedText('Generated offline · limited to this recorded RPM'),
             Text(
               '${assessment.sampleCount} successful telemetry samples stored locally.',
             ),
@@ -205,7 +207,7 @@ class _RecordedHealthScreenState extends State<RecordedHealthScreen>
           OutlinedButton.icon(
             onPressed: _loading || vehicle == null ? null : () => _load(),
             icon: const Icon(Icons.refresh),
-            label: const Text('Refresh stored records'),
+            label: const LocalizedText('Refresh stored records'),
           ),
           const MessageCard(
             'A recorded RPM explanation has limited scope. Known faults and critical warnings use fixed guidance instead. Ask a qualified mechanic to assess a suspected fault.',

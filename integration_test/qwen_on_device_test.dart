@@ -1,7 +1,8 @@
 import 'dart:convert';
 
 import 'package:carcare_mobileapp/features/diagnostics/telemetry_repository.dart';
-import 'package:carcare_mobileapp/features/health/ai_contract.dart';
+import 'package:carcare_mobileapp/features/health/ollama_runtime.dart';
+import 'package:carcare_mobileapp/features/health/vehicle_chat_contract.dart';
 import 'package:carcare_mobileapp/features/health/qwen_health_model.dart';
 import 'package:carcare_mobileapp/features/health/qwen_runtime.dart';
 import 'package:flutter/material.dart';
@@ -57,7 +58,7 @@ void main() {
         expect(
           answer.modelId,
           answer.usedOfflineExplanation
-              ? 'carcare-rpm-q4-v1'
+              ? 'carcare-vehicle-chat-q4-v1'
               : 'deterministic-fallback',
         );
         results.add({
@@ -68,34 +69,32 @@ void main() {
         });
       }
       final system = await rootBundle.loadString('assets/ai/system_prompt.txt');
-      final request = <String, dynamic>{
-        'schema_version': '1.0',
-        'request_id': 'native-cancel',
-        'question': 'Explain the recorded engine speed in this hypothetical offline replay. The replay clock starts at the sample, so age zero and the reference date are hypothetical assumptions. This is not current vehicle data.',
-        'as_of': '2000-01-01',
-        'vehicle': {
-          'make': null,
-          'model': null,
-          'year': null,
-          'fuel_type': null,
+      final context = <String, Object?>{
+        'references': <Map<String, Object?>>[],
+        'readings': {
+          'rpm': {
+            'value': 0,
+            'state': 'recorded',
+            'unit': 'rpm',
+            'recorded_at': null,
+          },
         },
-        'rpm': {'value': 917, 'state': 'valid', 'age_s': 0},
-        'fuel_pct': {'value': null, 'state': 'unavailable', 'age_s': null},
-        'mileage': {'km': null, 'source': 'unknown', 'recorded_at': null},
-        'dtc_scan': 'unavailable',
-        'dtcs': <dynamic>[],
-        'indicators': {
-          'mil': 'unknown',
-          'oil_pressure_warning': null,
-          'overheat_warning': null,
-          'brake_warning': null,
-        },
-        'maintenance': <dynamic>[],
+        'scan_status': 'unknown',
+        'urgent_warning': false,
       };
-      final prompt = AiContract.renderPrompt(
-        AiContract.prepare(request),
-        system.trim(),
-      );
+      const question = 'Explain my recorded RPM.';
+      final expected = VehicleChatContract.resolve(question, context);
+      final prompt = QwenChatTemplate.format([
+        LlmMessage('system', system.trim()),
+        LlmMessage(
+          'user',
+          jsonEncode({
+            'contract': VehicleChatContract.version,
+            'context': context,
+            'question': question,
+          }),
+        ),
+      ]);
       final pending = runtime.generate(
         prompt: prompt,
         requestId: 'native-cancel',
@@ -115,14 +114,15 @@ void main() {
         requestId: 'native-reloaded',
       );
       expect(
-        AiContract.checkModelOutput(
+        VehicleChatContract.validate(
           jsonDecode(again) as Map<String, dynamic>,
-          AiContract.prepare(request),
+          expected,
+          context,
         ),
         isNotEmpty,
       );
       binding.reportData = {
-        'model_id': 'carcare-rpm-q4-v1',
+        'model_id': 'carcare-vehicle-chat-q4-v1',
         'load_ms': loadWatch.elapsedMilliseconds,
         'replays': results,
         'cancel_and_reload': true,

@@ -65,19 +65,16 @@ class _FakeAuth implements AuthRepository {
     required String email,
   }) async => currentUser = Account(id: 1, name: name, email: email);
   @override
-  Future<void> changePassword(
-    String currentPassword,
-    String newPassword,
-  ) async {}
+  Future<void> changePassword(String newPassword) async {}
   @override
-  Future<void> deleteAccount(String password) async {
+  Future<void> deleteAccount() async {
     currentUser = null;
   }
 }
 
 class _CleanupFailureAuth extends _FakeAuth {
   @override
-  Future<void> deleteAccount(String password) async {
+  Future<void> deleteAccount() async {
     currentUser = null;
     throw StateError('Remote deletion succeeded; local cleanup failed.');
   }
@@ -293,7 +290,7 @@ void main() {
         var notifications = 0;
         app.addListener(() => notifications++);
         await expectLater(
-          deleting ? app.deleteAccount('Password!123') : app.logout(),
+          deleting ? app.deleteAccount() : app.logout(),
           throwsStateError,
         );
         expect(app.user, isNull);
@@ -305,6 +302,25 @@ void main() {
       },
     );
   }
+
+  test(
+    'a second deletion reports that an account operation is in progress',
+    () async {
+      final events = <String>[];
+      final store = _GatedStore(events);
+      final app = await _fixture(store, events);
+      final gate = store.blockNextVehicleRead();
+      final pendingRefresh = app.refresh();
+      await gate.started.future;
+      final deleting = app.deleteAccount();
+      await expectLater(app.deleteAccount(), throwsA(isA<AuthException>()));
+      expect(app.user, isNotNull);
+      gate.release.complete();
+      await pendingRefresh;
+      await deleting;
+      expect(app.user, isNull);
+    },
+  );
 
   test('a delayed refresh cannot overwrite the latest selected vehicle or its intervals', () async {
     final events = <String>[];

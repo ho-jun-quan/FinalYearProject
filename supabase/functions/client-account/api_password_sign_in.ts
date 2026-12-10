@@ -50,10 +50,13 @@ export async function apiPasswordSignIn(backend: PasswordCheckBackend, email: st
     if (typeof attempt !== 'string' || signedIn.user.id !== subject) throw new BackendFailure('invalid_session', 401);
     const result = decision(await backend.finish(attempt, 'valid', sessionId(signedIn)));
     if (result.decision === 'locked') throw new BackendFailure('account_locked', 429);
+    if (result.decision === 'EMAIL_NOT_VERIFIED') throw new BackendFailure('EMAIL_NOT_VERIFIED', 403);
+    if (result.decision === 'account_inactive') throw new BackendFailure('account_inactive', 403);
     if (result.decision !== 'accepted') throw setupFailure();
     return signedIn;
   } catch (error) {
-    await backend.revoke(signedIn.access_token);
+    try { await backend.revoke(signedIn.access_token); }
+    catch { /* Approval/live-state gates still deny access. Keep the original rejection. */ }
     throw error;
   }
 }

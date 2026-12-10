@@ -10,8 +10,8 @@ test('Auth update contains the required native controls without provider credent
   assert.equal(policy.password_min_length, 8);
   assert.match(policy.password_required_characters, /^abcdefghijklmnopqrstuvwxyz:ABCDEFGHIJKLMNOPQRSTUVWXYZ:0123456789:/);
   assert.equal(policy.hook_before_user_created_enabled, true);
-  assert.equal(policy.mailer_autoconfirm, true);
-  assert.equal(policy.mailer_secure_email_change_enabled, false);
+  assert.equal(policy.mailer_autoconfirm, false);
+  assert.equal(policy.mailer_secure_email_change_enabled, true);
   assert.equal(policy.mailer_otp_length, 6);
   assert.equal(policy.mailer_otp_exp, 600);
   assert.match(policy.mailer_templates_recovery_content, /\{\{ \.Token \}\}/);

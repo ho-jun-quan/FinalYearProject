@@ -1,0 +1,483 @@
+Home	Utama
+Service Intervals	Selang Servis
+Notifications	Pemberitahuan
+Settings	Tetapan
+Account profile	Profil akaun
+Account & profile	Akaun & profil
+Signed out	Belum log masuk
+Vehicle management	Pengurusan kenderaan
+Scanner management	Pengurusan pengimbas
+Select a vehicle and assign its scanner	Pilih kenderaan dan tetapkan pengimbasnya
+Bookings & emergency drafts	Tempahan & draf kecemasan
+Cloud sync	Penyegerakan awan
+Sign in to sync your account records	Log masuk untuk menyegerakkan rekod akaun anda
+Appearance	Paparan
+Theme	Tema
+System	Sistem
+Light	Cerah
+Dark	Gelap
+Preferred accent colour	Warna aksen pilihan
+Red	Merah
+Blue	Biru
+Green	Hijau
+Purple	Ungu
+Orange	Jingga
+Preferences	Keutamaan
+Automatic GPS Updates	Kemas kini GPS automatik
+Share emergency journey updates with the assigned workshop, including in the background when device permissions allow.	Kongsi kemas kini perjalanan kecemasan dengan bengkel yang ditetapkan, termasuk di latar belakang jika kebenaran peranti membenarkannya.
+Device notifications	Pemberitahuan peranti
+Critical fault alerts remain enabled. Device permissions and sound settings apply.	Amaran kerosakan kritikal kekal aktif. Tertakluk pada kebenaran peranti dan tetapan bunyi.
+Language preference	Bahasa pilihan
+Privacy & integrations	Privasi & integrasi
+Sign out	Log keluar
+Sign in	Log masuk
+Create account	Daftar akaun
+Full name	Nama penuh
+Email address	Alamat e-mel
+Password	Kata laluan
+Confirm password	Sahkan kata laluan
+Show password	Tunjukkan kata laluan
+Hide password	Sembunyikan kata laluan
+Forgot password?	Lupa kata laluan?
+Reset password	Tetapkan semula kata laluan
+New password	Kata laluan baharu
+Confirm new password	Sahkan kata laluan baharu
+Recovery code	Kod pemulihan
+Send recovery code	Hantar kod pemulihan
+Verify email	Sahkan e-mel
+Email verification	Pengesahan e-mel
+Resend verification email	Hantar semula e-mel pengesahan
+Account & Profile	Akaun & Profil
+Profile	Profil
+Save profile	Simpan profil
+Phone (optional)	Telefon (pilihan)
+Delete account	Padam akaun
+Cancel	Batal
+Confirm	Sahkan
+Close	Tutup
+Save	Simpan
+Delete	Padam
+Edit	Edit
+Retry	Cuba lagi
+Refresh	Muat semula
+Continue	Teruskan
+Back	Kembali
+Done	Selesai
+Required	Wajib diisi
+Enter a positive whole number	Masukkan nombor bulat positif
+Enter a non-negative whole number	Masukkan nombor bulat bukan negatif
+Welcome to CarCare	Selamat datang ke CarCare
+Vehicles	Kenderaan
+Vehicle	Kenderaan
+Add vehicle	Tambah kenderaan
+Edit vehicle	Edit kenderaan
+Delete vehicle	Padam kenderaan
+Save vehicle	Simpan kenderaan
+Select vehicle	Pilih kenderaan
+Selected vehicle	Kenderaan dipilih
+Make	Jenama
+Model	Model
+Year	Tahun
+Registration number	Nombor pendaftaran
+Plate number	Nombor pendaftaran
+Mileage (km)	Perbatuan (km)
+Vehicle details	Butiran kenderaan
+Update vehicle mileage	Kemas kini perbatuan kenderaan
+Create service appointment	Buat janji temu servis
+Diagnostic details	Butiran diagnostik
+Critical vehicle fault	Kerosakan kenderaan kritikal
+Acknowledge	Akui amaran
+Acknowledge & prepare emergency request	Akui amaran & sediakan permintaan kecemasan
+Critical fault warning	Amaran kerosakan kritikal
+Detected DTCs	DTC dikesan
+No DTCs reported.	Tiada DTC dilaporkan.
+Information	Maklumat
+Warning	Amaran
+Severe	Serius
+Critical	Kritikal
+High	Tinggi
+Medium	Sederhana
+Low	Rendah
+Undetermined	Belum ditentukan
+System:	Sistem:
+Severity:	Tahap keterukan:
+Driving recommendation:	Saranan pemanduan:
+Source:	Sumber:
+Stop immediately when safe. If stationary, avoid driving. Stop and repair.	Berhenti serta-merta apabila selamat. Jika kenderaan tidak bergerak, elakkan memandu. Hentikan penggunaan dan baiki kenderaan.
+Reference: Yes — normally. This is not a driving safety guarantee.	Rujukan: Ya — dalam keadaan biasa. Ini bukan jaminan keselamatan pemanduan.
+Reference: Caution — short, gentle trips. Arrange repair.	Rujukan: Berhati-hati — perjalanan singkat dengan pemanduan perlahan. Aturkan pembaikan.
+Description not available in the local reference	Huraian tidak tersedia dalam rujukan setempat
+Unknown fault: severity and driving safety are undetermined. Seek vehicle-specific workshop diagnosis.	Kerosakan tidak dikenal pasti: tahap keterukan dan keselamatan pemanduan belum ditentukan. Dapatkan diagnosis bengkel khusus untuk kenderaan ini.
+Computer	Komputer
+Ignition	Pencucuhan
+Fuel	Bahan api
+Transmission	Transmisi
+Emissions	Pelepasan ekzos
+Brakes	Brek
+Engine	Enjin
+Body	Badan kenderaan
+Chassis	Casis
+Network	Rangkaian
+Service due	Servis diperlukan
+Due soon	Servis hampir tiba
+On track	Mengikut jadual
+Engine oil	Minyak enjin
+Oil filter	Penapis minyak
+Air filter	Penapis udara
+Cabin filter	Penapis kabin
+Brake fluid	Bendalir brek
+Coolant	Cecair penyejuk
+Spark plugs	Palam pencucuh
+Timing belt	Tali sawat pemasaan
+Transmission fluid	Bendalir transmisi
+Battery	Bateri
+Tyres	Tayar
+Maintenance	Penyelenggaraan
+Service history	Sejarah servis
+Add interval	Tambah selang servis
+Edit interval	Edit selang servis
+Save interval	Simpan selang servis
+Record service	Rekod servis
+Service date	Tarikh servis
+Service notes	Nota servis
+Remarks	Catatan
+Notes (optional)	Nota (pilihan)
+Requested service	Servis diminta
+Workshop preference	Bengkel pilihan
+Search workshops	Cari bengkel
+Zoom in	Zum masuk
+Zoom out	Zum keluar
+Show nearby workshops	Tunjukkan bengkel berdekatan
+Show my location	Tunjukkan lokasi saya
+Workshops	Bengkel
+Select workshop	Pilih bengkel
+Workshop details	Butiran bengkel
+Get directions	Dapatkan arah
+Open navigation	Buka navigasi
+Emergency assistance	Bantuan kecemasan
+Emergency request	Permintaan kecemasan
+Request emergency assistance	Minta bantuan kecemasan
+Submit request	Hantar permintaan
+Submit booking	Hantar tempahan
+Save draft	Simpan draf
+Booking details	Butiran tempahan
+Bookings	Tempahan
+Appointment details	Butiran janji temu
+Cancel appointment	Batalkan janji temu
+Cancel booking	Batalkan tempahan
+Reschedule	Jadualkan semula
+Pending	Menunggu
+Accepted	Diterima
+Rejected	Ditolak
+Completed	Selesai
+Cancelled	Dibatalkan
+Draft	Draf
+Distance	Jarak
+Location	Lokasi
+GPS location	Lokasi GPS
+Share location	Kongsi lokasi
+Stop sharing	Hentikan perkongsian
+AI Health Summary	Ringkasan Kesihatan AI
+Generate	Jana
+Generate / Refresh	Jana / Muat semula
+CarCare response	Respons CarCare
+Based on recorded readings and local fault-code explanations.	Berdasarkan bacaan yang direkodkan dan penerangan kod kerosakan setempat.
+Review recorded details	Semak butiran yang direkodkan
+RPM-only model output. Other summary sections use saved facts and fixed rules.	Output model untuk RPM sahaja. Bahagian ringkasan lain menggunakan fakta tersimpan dan peraturan tetap.
+No issue was identified by the available fixed rules. This is not a diagnosis.	Tiada masalah dikenal pasti oleh peraturan tetap yang tersedia. Ini bukan diagnosis.
+No saved codes to explain. Active status and scan completeness are unknown.	Tiada kod tersimpan untuk diterangkan. Status aktif dan kelengkapan imbasan tidak diketahui.
+No due item in your saved intervals. Follow the manufacturer service schedule.	Tiada item yang perlu diservis mengikut selang tersimpan. Ikuti jadual servis pengeluar.
+Uncertainty notes	Nota ketidakpastian
+ChatML prompt preview	Pratonton arahan ChatML
+Vehicle ChatML prompt	Arahan ChatML kenderaan
+Preview response	Pratonton respons
+Use recorded data	Gunakan data direkodkan
+Manual prompt response	Respons arahan manual
+Delete message	Padam mesej
+Ask about this vehicle	Tanya tentang kenderaan ini
+What do my recorded fault codes mean?	Apakah maksud kod kerosakan yang direkodkan?
+Send	Hantar
+Clear chat	Kosongkan perbualan
+Model settings	Tetapan model
+HTTPS model URL	URL model HTTPS
+Download model	Muat turun model
+Cancel download	Batalkan muat turun
+Delete model	Padam model
+Engine RPM	RPM enjin
+Fuel level	Paras bahan api
+Engine speed	Kelajuan enjin
+Connect	Sambung
+Disconnect	Putuskan sambungan
+Scan	Imbas
+Scan for devices	Imbas peranti
+Connect scanner	Sambung pengimbas
+Disconnect scanner	Putuskan pengimbas
+Read fault codes	Baca kod kerosakan
+Clear fault codes	Padam kod kerosakan
+Live telemetry	Telemetri langsung
+Background monitoring	Pemantauan latar belakang
+CarCare scanner monitoring	Pemantauan pengimbas CarCare
+Critical vehicle faults	Kerosakan kenderaan kritikal
+CarCare updates	Kemas kini CarCare
+Severe vehicle fault alerts	Amaran kerosakan kenderaan serius
+Vehicle fault alerts	Amaran kerosakan kenderaan
+Measured ECU faults; codes are not a diagnosis.	Kerosakan diukur oleh ECU; kod bukan diagnosis.
+Clear notification history	Padam sejarah pemberitahuan
+Clear notification history?	Padam sejarah pemberitahuan?
+This only clears local alert history; it does not clear vehicle fault codes.	Ini hanya memadam sejarah amaran setempat; kod kerosakan kenderaan tidak dipadam.
+No notifications	Tiada pemberitahuan
+No notifications yet.	Belum ada pemberitahuan.
+Mark all as read	Tandakan semua sebagai dibaca
+Sync now	Segerakkan sekarang
+Offline	Luar talian
+Online	Dalam talian
+Loading…	Memuatkan…
+Loading...	Memuatkan...
+Not available	Tidak tersedia
+Not recorded	Tidak direkodkan
+Unknown	Tidak diketahui
+Signed out - offline features available. Data is saved on this device.	Belum log masuk - ciri luar talian tersedia. Data disimpan pada peranti ini.
+Monitoring reported a serious warning. Stop in a safe place and seek qualified assistance. Follow the vehicle warning instructions.	Pemantauan melaporkan amaran serius. Berhenti di tempat yang selamat dan dapatkan bantuan bertauliah. Ikuti arahan amaran kenderaan.
+These readings alone do not establish whether the vehicle is healthy.	Bacaan ini sahaja tidak dapat menentukan sama ada kenderaan berada dalam keadaan baik.
+Some readings are old; they do not describe the vehicle now.	Sesetengah bacaan sudah lama; bacaan itu tidak menggambarkan keadaan semasa kenderaan.
+This is an explanation of manually supplied data, not a live scanner assessment.	Ini ialah penerangan data yang dimasukkan secara manual, bukan penilaian pengimbas langsung.
+Reading timestamps were not supplied.	Cap masa bacaan tidak diberikan.
+A DTC scan is missing, so faults cannot be ruled out.	Imbasan DTC tidak tersedia, maka kerosakan tidak dapat diketepikan.
+A scan without reported codes does not rule out a fault.	Imbasan tanpa kod yang dilaporkan tidak menolak kemungkinan kerosakan.
+A qualified mechanic should promptly confirm the reported condition. If a serious warning is showing now, stop safely and seek assistance.	Mekanik bertauliah perlu segera mengesahkan keadaan yang dilaporkan. Jika amaran serius sedang dipaparkan, berhenti dengan selamat dan dapatkan bantuan.
+Follow the vehicle service schedule. If you notice symptoms or a warning light, ask a qualified mechanic to assess the vehicle.	Ikuti jadual servis kenderaan. Jika terdapat gejala atau lampu amaran, minta mekanik bertauliah menilai kenderaan.
+Your saved schedule includes maintenance that is due or approaching its threshold. Confirm the service history with your service provider.	Jadual tersimpan anda merangkumi penyelenggaraan yang sudah atau hampir tiba masanya. Sahkan sejarah servis dengan penyedia servis anda.
+Its current status is unknown.	Status semasanya tidak diketahui.
+More codes are available in the recorded details.	Kod lain tersedia dalam butiran direkodkan.
+Notification permission not granted. Enable it in Android Settings.	Kebenaran pemberitahuan tidak diberikan. Aktifkannya dalam Tetapan Android.
+Account	Akaun
+Account details	Butiran akaun
+App permission settings	Tetapan kebenaran aplikasi
+Apply selected profile?	Gunakan profil dipilih?
+Appointment date & time	Tarikh & masa janji temu
+Arrival is calculated automatically when a registered workshop accepts your online request.	Masa ketibaan dikira secara automatik apabila bengkel berdaftar menerima permintaan dalam talian anda.
+Ask about RPM, fuel, mileage, recorded DTCs or due maintenance. History is saved on this device for this account and vehicle. Only supported RPM questions use the installed model.	Tanya tentang RPM, bahan api, perbatuan, DTC direkodkan atau penyelenggaraan yang diperlukan. Sejarah disimpan pada peranti ini untuk akaun dan kenderaan ini. Hanya soalan RPM yang disokong menggunakan model terpasang.
+Availability is checked again when you submit.	Ketersediaan disemak semula semasa penghantaran.
+Based on the supplied facts and local code explanations. These values have not been verified by a scanner.	Berdasarkan fakta yang diberikan dan penerangan kod setempat. Nilai ini belum disahkan oleh pengimbas.
+Broadcast to nearby workshops (25 km)	Siarkan kepada bengkel berdekatan (25 km)
+By sending this request, you consent to sharing GPS with the assigned workshop. The initial location is shared once even when Automatic GPS Updates are off. You can submit if location permission is denied.	Dengan menghantar permintaan ini, anda bersetuju berkongsi lokasi GPS dengan bengkel yang ditetapkan. Lokasi awal dikongsi sekali walaupun kemas kini GPS automatik dimatikan. Anda masih boleh menghantar permintaan jika kebenaran lokasi ditolak.
+CarCare could not start. Check the account configuration, connection and local storage, then retry. Your local data has not been reset.	CarCare tidak dapat dimulakan. Semak konfigurasi akaun, sambungan dan storan setempat, kemudian cuba lagi. Data setempat anda tidak ditetapkan semula.
+Change password	Tukar kata laluan
+Check status	Semak status
+Choose a different password with uppercase and lowercase letters, a number and a symbol.	Pilih kata laluan lain yang mengandungi huruf besar dan kecil, nombor serta simbol.
+Choose a registered workshop	Pilih bengkel berdaftar
+Choose an available time	Pilih masa yang tersedia
+Clear Chat	Kosongkan Perbualan
+Code descriptions are a local lookup, not an AI diagnosis. Unknown or manufacturer-specific codes require workshop documentation. Alarms obey Android sound and notification settings.	Huraian kod ialah rujukan setempat, bukan diagnosis AI. Kod tidak dikenali atau khusus pengeluar memerlukan dokumentasi bengkel. Penggera mengikut tetapan bunyi dan pemberitahuan Android.
+Configure	Konfigurasikan
+Connection profile	Profil sambungan
+Copy diagnostic transcript	Salin transkrip diagnostik
+Correct odometer	Betulkan odometer
+Could not save your favourite. Please try again.	Pilihan kegemaran tidak dapat disimpan. Sila cuba lagi.
+Disconnect before changing the profile.	Putuskan sambungan sebelum menukar profil.
+Download the verified model	Muat turun model yang disahkan
+Draft saved on this device. It has not been submitted.	Draf disimpan pada peranti ini. Draf belum dihantar.
+Draft saved on this device. Nothing was sent to a workshop.	Draf disimpan pada peranti ini. Tiada apa-apa dihantar kepada bengkel.
+Email verification and password recovery are unavailable until a real email service is configured.	Pengesahan e-mel dan pemulihan kata laluan tidak tersedia sehingga perkhidmatan e-mel sebenar dikonfigurasikan.
+Emergency service request	Permintaan servis kecemasan
+Favourites only	Kegemaran sahaja
+Finding your location. You can still choose a workshop.	Mencari lokasi anda. Anda masih boleh memilih bengkel.
+Forget scanner for this vehicle	Lupakan pengimbas untuk kenderaan ini
+Fuel level is not defined by the recovered EMS700 profile.	Paras bahan api tidak ditakrifkan dalam profil EMS700 yang dipulihkan.
+Full reply is retained in the diagnostic transcript.	Respons penuh disimpan dalam transkrip diagnostik.
+Generated offline · limited to this recorded RPM	Dijana luar talian · terhad kepada RPM direkodkan ini
+I understand this cannot be undone.	Saya faham tindakan ini tidak boleh dibuat asal.
+Import GGUF	Import GGUF
+Include my GPS location	Sertakan lokasi GPS saya
+Install bundled model	Pasang model yang disertakan
+Keep account	Kekalkan akaun
+Keep me signed in on this device for up to 30 days.	Kekalkan log masuk saya pada peranti ini sehingga 30 hari.
+Last service date	Tarikh servis terakhir
+List	Senarai
+Live Vehicle Telemetry	Telemetri Kenderaan Langsung
+Load model	Muatkan model
+My profile	Profil saya
+My vehicles	Kenderaan saya
+Nearby workshop (portal required)	Bengkel berdekatan (portal diperlukan)
+Nearest workshops first. Distances are straight-line estimates in kilometres.	Bengkel terdekat dipaparkan dahulu. Jarak ialah anggaran garis lurus dalam kilometer.
+No archived vehicles.	Tiada kenderaan diarkibkan.
+No locally recorded telemetry samples were available.	Tiada sampel telemetri direkodkan secara setempat tersedia.
+OBD2 connection profile	Profil sambungan OBD2
+Open Task 1 diagnostic console	Buka konsol diagnostik Task 1
+OpenStreetMap attribution	Atribusi OpenStreetMap
+Optional. GPS is captured when saving; coordinates are stored in this draft only.	Pilihan. Lokasi GPS diperoleh semasa menyimpan; koordinat disimpan dalam draf ini sahaja.
+Password recovery unavailable	Pemulihan kata laluan tidak tersedia
+Paste a system/user prompt to explain manually supplied data. This preview does not change saved readings. Any assistant example is ignored.	Tampal arahan sistem/pengguna untuk menerangkan data manual. Pratonton ini tidak mengubah bacaan tersimpan. Sebarang contoh respons pembantu diabaikan.
+Preparing your offline explanation…	Menyediakan penerangan luar talian anda…
+Reconnect	Sambung semula
+Recorded RPM replay and facts	Main semula RPM direkodkan dan fakta
+Recorded Vehicle Information	Maklumat Kenderaan Direkodkan
+Refresh availability	Muat semula ketersediaan
+Refresh history	Muat semula sejarah
+Refresh stored records	Muat semula rekod tersimpan
+Remember me	Ingat saya
+Remove interval	Padam selang servis
+Reset After Service	Tetapkan Semula Selepas Servis
+Restore	Pulihkan
+Retrieve DTCs	Dapatkan DTC
+Retry location	Cuba dapatkan lokasi semula
+Retry map	Cuba muatkan peta semula
+Reuse existing interval	Gunakan semula selang sedia ada
+Run ECU diagnostics	Jalankan diagnostik ECU
+Save local draft	Simpan draf setempat
+Selected workshop (manual draft)	Bengkel dipilih (draf manual)
+Send another code	Hantar kod lain
+Service appointments & history	Janji temu servis & sejarah
+Show List	Tunjukkan Senarai
+Some map tiles could not load. Check your connection or use List.	Sesetengah jubin peta tidak dapat dimuatkan. Semak sambungan anda atau gunakan Senarai.
+Some optional adapter metadata is unavailable; see transcript.	Sesetengah metadata penyesuai pilihan tidak tersedia; lihat transkrip.
+This app uses accounts stored on this device. Email verification and password recovery are unavailable until a real email service is connected. No recovery email can be sent. If you know your password, change it from your profile.	Aplikasi ini menggunakan akaun yang disimpan pada peranti ini. Pengesahan e-mel dan pemulihan kata laluan tidak tersedia sehingga perkhidmatan e-mel sebenar disambungkan. E-mel pemulihan tidak dapat dihantar. Jika anda mengetahui kata laluan anda, tukarkannya melalui profil.
+Toyota profile guide	Panduan profil Toyota
+Transport method	Kaedah sambungan
+Understood	Faham
+Unload model	Nyahmuat model
+Update interval	Kemas kini selang servis
+Use a different email	Gunakan e-mel lain
+Use at least 8 characters, including uppercase and lowercase letters, a number and a symbol.	Gunakan sekurang-kurangnya 8 aksara, termasuk huruf besar dan kecil, nombor serta simbol.
+Use the HTTPS location supplied with the Task 3 model. Downloads and imports must match its SHA-256; other model files are rejected.	Gunakan lokasi HTTPS yang disertakan dengan model Task 3. Muat turun dan import mesti sepadan dengan SHA-256 model; fail model lain ditolak.
+Use while parked with ignition ON. Close other OBD apps before connecting.	Gunakan ketika kenderaan diparkir dengan pencucuhan HIDUP. Tutup aplikasi OBD lain sebelum menyambung.
+Vehicle connection unavailable	Sambungan kenderaan tidak tersedia
+Vehicles, service intervals, completed services and recorded diagnostics sync with your account. Scanner pairing, preferences and chats stay on this device. Booking drafts are sent only when you submit them.	Kenderaan, selang servis, servis selesai dan diagnostik direkodkan disegerakkan dengan akaun anda. Gandingan pengimbas, keutamaan dan perbualan kekal pada peranti ini. Draf tempahan dihantar hanya apabila anda menyerahkannya.
+View service appointments	Lihat janji temu servis
+Your initial GPS location will be shared once if permission is granted. Enable Automatic GPS Updates to keep your assigned workshop updated during this request. You can confirm with updates off.	Lokasi GPS awal anda akan dikongsi sekali jika kebenaran diberikan. Aktifkan kemas kini GPS automatik untuk memaklumkan lokasi terkini kepada bengkel yang ditetapkan sepanjang permintaan ini. Anda boleh mengesahkan walaupun kemas kini dimatikan.
+Connecting to the saved scanner. Tap to view status.	Menyambung kepada pengimbas tersimpan. Ketik untuk melihat status.
+Stop monitoring	Hentikan pemantauan
+Silence alert	Senyapkan amaran
+Stop immediately when safe. If stationary, avoid driving.	Berhenti serta-merta apabila selamat. Jika kenderaan tidak bergerak, elakkan memandu.
+Pending warning:	Amaran belum disahkan:
+Manufacturer-specific: meaning can vary by vehicle; this is the reference meaning.	Khusus pengeluar: maksud boleh berbeza mengikut kenderaan; ini ialah maksud rujukan.
+Selected maintenance items:	Item penyelenggaraan dipilih:
+Air & fuel	Udara & bahan api
+Injection	Suntikan
+Idle & speed	Melahu & kelajuan
+Chassis & brakes	Casis & brek
+Module network	Rangkaian modul
+Enter a name between 2 and 80 characters.	Masukkan nama antara 2 hingga 80 aksara.
+Enter a valid email address.	Masukkan alamat e-mel yang sah.
+Use 8–128 characters with upper/lowercase, a number and a symbol.	Gunakan 8–128 aksara dengan huruf besar/kecil, nombor serta simbol.
+Passwords must match.	Kata laluan mesti sepadan.
+You	Anda
+Upcoming	Akan datang
+Overdue	Tertunggak
+Vehicle chat	Perbualan kenderaan
+Maintenance items (optional)	Item penyelenggaraan (pilihan)
+No maintenance items configured for this vehicle.	Tiada item penyelenggaraan ditetapkan untuk kenderaan ini.
+No alerts yet. Service reminders and reported vehicle faults will appear here.	Belum ada amaran. Peringatan servis dan kerosakan kenderaan yang dilaporkan akan dipaparkan di sini.
+Add your first vehicle to start monitoring and planning maintenance.	Tambah kenderaan pertama anda untuk mula memantau dan merancang penyelenggaraan.
+Add and select a vehicle in Settings first.	Tambah dan pilih kenderaan dalam Tetapan dahulu.
+Add and select a vehicle in Settings before creating a request.	Tambah dan pilih kenderaan dalam Tetapan sebelum membuat permintaan.
+Add and select a vehicle to configure service intervals.	Tambah dan pilih kenderaan untuk menetapkan selang servis.
+Add or select a vehicle to view its health summary.	Tambah atau pilih kenderaan untuk melihat ringkasan kesihatannya.
+Archived vehicles	Kenderaan diarkibkan
+Attached diagnostic snapshot	Petikan diagnostik dilampirkan
+Clear search	Kosongkan carian
+Configure maintenance item	Tetapkan item penyelenggaraan
+Confirmation is pending. Retrying sends the same saved request, not a new appointment.	Pengesahan masih ditunggu. Percubaan semula menghantar permintaan tersimpan yang sama, bukan janji temu baharu.
+Connect / Reconnect	Sambung / Sambung semula
+Connect to Supabase to load archived vehicles.	Sambung kepada Supabase untuk memuatkan kenderaan diarkibkan.
+DTC explanations	Penerangan DTC
+DTCs and live vehicle readings are automatically shared with the workshop.	DTC dan bacaan kenderaan langsung dikongsi secara automatik dengan bengkel.
+Diagnostic trouble codes	Kod masalah diagnostik
+Discover scanners	Cari pengimbas
+Favourite Workshops	Bengkel Kegemaran
+For immediate danger, contact emergency services or roadside assistance. A request does not guarantee that assistance is on its way.	Jika terdapat bahaya serta-merta, hubungi perkhidmatan kecemasan atau bantuan tepi jalan. Permintaan tidak menjamin bantuan sedang dalam perjalanan.
+Generic Auto Detect	Pengesanan Automatik Generik
+Maintenance recommendations	Saranan penyelenggaraan
+Model status	Status model
+Monitoring	Pemantauan
+Navigate to workshop	Navigasi ke bengkel
+No DTCs reported by this successful scan. This is not a guarantee of mechanical health.	Tiada DTC dilaporkan oleh imbasan yang berjaya ini. Ini bukan jaminan keadaan mekanikal yang baik.
+No changes waiting to upload.	Tiada perubahan menunggu untuk dimuat naik.
+No completed services have been recorded.	Tiada servis selesai direkodkan.
+No past or cancelled records.	Tiada rekod terdahulu atau dibatalkan.
+No registered workshops match your search.	Tiada bengkel berdaftar sepadan dengan carian anda.
+No stored ECU scan. Connect the saved scanner to read real fault data.	Tiada imbasan ECU tersimpan. Sambungkan pengimbas tersimpan untuk membaca data kerosakan sebenar.
+No successful telemetry saved. Unsupported values are not recorded.	Tiada telemetri berjaya disimpan. Nilai yang tidak disokong tidak direkodkan.
+No upcoming local drafts.	Tiada draf setempat akan datang.
+No vehicles yet. Add a vehicle to start tracking its service history.	Belum ada kenderaan. Tambah kenderaan untuk mula menjejak sejarah servisnya.
+Observed issues	Masalah diperhatikan
+Offline explanations are not enabled in this setup. Your stored facts remain available.	Penerangan luar talian tidak diaktifkan dalam persediaan ini. Fakta tersimpan anda kekal tersedia.
+Past drafts & history	Draf terdahulu & sejarah
+Read current fault codes	Baca kod kerosakan semasa
+Real ECU readings	Bacaan ECU sebenar
+Recorded customer & vehicle	Pelanggan & kenderaan direkodkan
+Recorded readings	Bacaan direkodkan
+Refresh alerts	Muat semula amaran
+Refresh arrival estimate	Muat semula anggaran ketibaan
+Refresh saved readings	Muat semula bacaan tersimpan
+Refresh workshop status	Muat semula status bengkel
+Registered Workshops	Bengkel Berdaftar
+Request	Permintaan
+Retry pending request	Cuba semula permintaan menunggu
+Save odometer correction	Simpan pembetulan odometer
+Saved telemetry	Telemetri tersimpan
+Select a date to see available timeslots.	Pilih tarikh untuk melihat slot masa tersedia.
+Stored readings describe when they were recorded. They cannot establish the vehicle’s current health or permission to drive.	Bacaan tersimpan menggambarkan keadaan semasa direkodkan. Bacaan itu tidak dapat menentukan kesihatan semasa kenderaan atau kebenaran untuk memandu.
+This workshop has no complete one-hour timeslots on this date. Choose another date or workshop.	Bengkel ini tiada slot masa satu jam penuh pada tarikh ini. Pilih tarikh atau bengkel lain.
+Use cloud record	Gunakan rekod awan
+Use saved device changes	Gunakan perubahan peranti tersimpan
+Workshop service progress	Kemajuan servis bengkel
+Your current location	Lokasi semasa anda
+Emergency GPS sharing	Perkongsian GPS kecemasan
+Sharing location with your assigned workshop	Berkongsi lokasi dengan bengkel yang ditetapkan
+A matching ECU reply was observed earlier in this attempt; latest communication failed.	Respons ECU yang sepadan diperhatikan lebih awal dalam percubaan ini; komunikasi terkini gagal.
+For urgent danger, use your local emergency number or contact roadside assistance directly. A local emergency draft does not contact a dispatcher.	Jika terdapat bahaya mendesak, hubungi nombor kecemasan tempatan atau bantuan tepi jalan secara terus. Draf kecemasan setempat tidak menghubungi pusat penghantaran bantuan.
+A severe recorded fault triggered this workflow. Review the vehicle condition and contact assistance directly if needed. This draft does not dispatch help.	Kerosakan serius yang direkodkan mencetuskan aliran ini. Semak keadaan kenderaan dan hubungi bantuan secara terus jika perlu. Draf ini tidak menghantar bantuan.
+Nearby workshop discovery, availability and broadcast require a connected portal. This draft saves your preference only; no nearby workshop has been selected.	Carian bengkel berdekatan, ketersediaan dan siaran memerlukan sambungan portal. Draf ini hanya menyimpan pilihan anda; tiada bengkel berdekatan dipilih.
+No workshops with valid map locations match your filters. Workshops without coordinates can still be selected in List.	Tiada bengkel dengan lokasi peta sah sepadan dengan penapis anda. Bengkel tanpa koordinat masih boleh dipilih dalam Senarai.
+When an ECU odometer is unavailable, CarCare estimates distance from fresh ECU speed readings while monitoring. Travel during a disconnection is not counted. Correct the estimate from your dashboard as needed.	Apabila odometer ECU tidak tersedia, CarCare menganggarkan jarak daripada bacaan kelajuan ECU terkini semasa pemantauan. Perjalanan ketika sambungan terputus tidak dikira. Betulkan anggaran berdasarkan odometer papan pemuka apabila perlu.
+AI explanation of RPM	Penerangan AI tentang RPM
+This explains one stored engine-speed reading as a hypothetical snapshot. Its original timestamp is shown below. It does not describe the vehicle now; other recorded facts remain separate.	Ini menerangkan satu bacaan kelajuan enjin tersimpan sebagai gambaran hipotesis. Cap masa asalnya ditunjukkan di bawah. Penerangan ini tidak menggambarkan keadaan semasa kenderaan; fakta direkodkan yang lain kekal berasingan.
+A recorded RPM explanation has limited scope. Known faults and critical warnings use fixed guidance instead. Ask a qualified mechanic to assess a suspected fault.	Penerangan RPM direkodkan mempunyai skop terhad. Kerosakan diketahui dan amaran kritikal menggunakan panduan tetap. Minta mekanik bertauliah menilai kerosakan yang disyaki.
+No intervals configured. Add engine oil, ATF oil, power steering fluid or inspections using your manufacturer’s recommended schedule.	Tiada selang servis ditetapkan. Tambah minyak enjin, bendalir ATF, bendalir stereng kuasa atau pemeriksaan mengikut jadual yang disyorkan pengeluar.
+Use the manufacturer’s recommended schedule. Zero disables that threshold; at least one mileage or time threshold must be positive.	Gunakan jadual yang disyorkan pengeluar. Sifar menyahaktifkan ambang tersebut; sekurang-kurangnya satu ambang perbatuan atau masa mesti positif.
+Odometer estimates add distance from ECU speed while monitoring. Correct the reading from your dashboard whenever needed. Unmonitored travel is not counted.	Anggaran odometer menambah jarak berdasarkan kelajuan ECU semasa pemantauan. Betulkan bacaan berdasarkan odometer papan pemuka apabila perlu. Perjalanan yang tidak dipantau tidak dikira.
+Enter the dashboard odometer to correct an estimate upwards or downwards. Future measured distance is added to the corrected reading.	Masukkan bacaan odometer papan pemuka untuk membetulkan anggaran ke atas atau ke bawah. Jarak yang diukur selepas ini ditambah kepada bacaan yang dibetulkan.
+Enter the odometer shown on your dashboard. This replaces the app reading, including fractional distance, and recalculates mileage remaining for every maintenance item. Service history stays unchanged.	Masukkan bacaan odometer pada papan pemuka. Ini menggantikan bacaan aplikasi, termasuk jarak pecahan, dan mengira semula baki perbatuan bagi setiap item penyelenggaraan. Sejarah servis tidak berubah.
+OK	OK
+Offline recorded RPM explanations · limited scope	Penerangan RPM direkodkan luar talian · skop terhad
+Real-time diagnostics	Diagnostik masa nyata
+Vehicle health	Kesihatan kenderaan
+Workshop name	Nama bengkel
+Service type	Jenis servis
+Routine maintenance	Penyelenggaraan rutin
+Notes	Nota
+Item name	Nama item
+Interval (km)	Selang (km)
+Interval (days)	Selang (hari)
+Last service mileage (km)	Perbatuan servis terakhir (km)
+Registration plate	Nombor pendaftaran
+Manufacturer	Pengeluar
+License plate	Nombor pendaftaran
+ATF oil	Bendalir transmisi automatik (ATF)
+Power steering fluid	Bendalir stereng kuasa
+Engine inspection	Pemeriksaan enjin
+Scheduled service	Servis berjadual
+Engine oil service	Servis minyak enjin
+Critical warning	Amaran kritikal
+Clearing a DTC is not proof of repair.	Memadam DTC bukan bukti pembaikan.
+Loading model…	Memuatkan model…
+Unloading model…	Menyahmuat model…
+Checking model status…	Menyemak status model…
+Installing bundled model…	Memasang model yang disertakan…
+Importing the verified GGUF…	Mengimport GGUF yang disahkan…
+Deleting chat history…	Memadam sejarah perbualan…
+Chat history could not be deleted. Please retry.	Sejarah perbualan tidak dapat dipadam. Sila cuba lagi.
+confirmed	Disahkan
+pending	Belum disahkan
+permanent	Kekal
+unknown	Tidak diketahui
+urgent	Mendesak
+inspection	Pemeriksaan
+information	Maklumat
+Your account profile is saved online. Submitted appointments, their vehicle details and diagnostic snapshots are shared with recipient workshops. Unsent drafts remain on this device. GPS is shared only with consent. Workshop acceptance is required before assistance is confirmed. Remote maintenance resets require a separate integration.	Profil akaun anda disimpan dalam talian. Janji temu yang dihantar, butiran kenderaan dan petikan diagnostiknya dikongsi dengan bengkel penerima. Draf yang belum dihantar kekal pada peranti ini. GPS dikongsi hanya dengan persetujuan. Penerimaan bengkel diperlukan sebelum bantuan disahkan. Penetapan semula penyelenggaraan jarak jauh memerlukan integrasi berasingan.
+Accounts and records are local to this device. Recorded RPM explanations run offline on supported devices and do not provide a general health diagnosis. Email verification/recovery, workshop directory, remote service resets and dispatch require their respective integrations. Location is requested only after explicit consent in an emergency draft.	Akaun dan rekod disimpan secara setempat pada peranti ini. Penerangan RPM direkodkan berfungsi luar talian pada peranti yang disokong dan tidak memberikan diagnosis kesihatan umum. Pengesahan/pemulihan e-mel, direktori bengkel, penetapan semula servis jarak jauh dan penghantaran bantuan memerlukan integrasi masing-masing. Lokasi diminta hanya selepas persetujuan nyata dalam draf kecemasan.
+Monitor the selected vehicle when CarCare is not visible.	Pantau kenderaan yang dipilih apabila CarCare tidak dipaparkan.
+Enable background monitoring?	Aktifkan pemantauan latar belakang?
+Android will show a persistent notification while this selected scanner is monitored. It uses battery and can be stopped in the notification. Closing the task or force-stopping ends monitoring.	Android akan memaparkan pemberitahuan berterusan semasa pengimbas yang dipilih dipantau. Pemantauan menggunakan bateri dan boleh dihentikan melalui pemberitahuan. Menutup tugas atau menghentikan paksa aplikasi akan menamatkan pemantauan.
+An emergency request is already active for this vehicle.	Permintaan kecemasan untuk kenderaan ini masih aktif.

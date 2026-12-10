@@ -12,6 +12,7 @@ import '../obd/ecu_connection_diagnostics.dart';
 import '../obd/elm_channel.dart';
 import '../obd/obd_failure.dart';
 import '../obd/obd_session.dart';
+import '../obd/dtc_scan.dart';
 import '../services/obd/kwp2000_ecu_service.dart';
 import '../services/obd/proton_ems700_session.dart';
 
@@ -84,6 +85,7 @@ class DebugController extends ChangeNotifier {
   ObdReading? fuel;
   final Map<int, ObdReading> ems700Readings = {};
   List<String>? dtcs;
+  DtcScan? dtcScan;
   String? dtcError;
   DateTime? dtcTime;
   String _protocol = '—';
@@ -482,7 +484,7 @@ class DebugController extends ChangeNotifier {
 
   void _schedule() {
     _timer?.cancel();
-    if (ready && !_disposed) {
+    if (ready && !_disposed && !_clearingDtcs) {
       _timer = Timer(const Duration(seconds: 1), () => unawaited(poll()));
     }
   }
@@ -490,7 +492,7 @@ class DebugController extends ChangeNotifier {
   Future<void> poll() async {
     final session = _session;
     final generation = _generation;
-    if (!ready || busy || session == null || _disposed) return;
+    if (!ready || busy || _clearingDtcs || session == null || _disposed) return;
     busy = true;
     _timer?.cancel();
     _notify();
@@ -558,7 +560,14 @@ class DebugController extends ChangeNotifier {
   Future<void> retrieveDtcs() async {
     final session = _session;
     final generation = _generation;
-    if (!ready || busy || !dtcAvailable || session == null || _disposed) return;
+    if (!ready ||
+        busy ||
+        _clearingDtcs ||
+        !dtcAvailable ||
+        session == null ||
+        _disposed) {
+      return;
+    }
     busy = true;
     _timer?.cancel();
     dtcs = null;
@@ -566,14 +575,22 @@ class DebugController extends ChangeNotifier {
     dtcTime = null;
     _notify();
     try {
-      final codes = await session.retrieveDtcs();
+      final scan = await session.retrieveDtcScan();
+      final codes = scan.codes;
       if (generation != _generation || _disposed) return;
+      dtcScan = scan;
       dtcs = codes;
       dtcTime = DateTime.now();
       _log(
         '${isEms700 ? 'KWP Mode 18' : 'Mode 03'} completed: ${codes.length} DTC(s).',
       );
       _syncEvidence();
+      if (scan.limitations.isNotEmpty) {
+        dtcLimitation = [
+          ?dtcLimitation,
+          ...scan.limitations,
+        ].join('\n');
+      }
     } catch (e) {
       if (generation != _generation || _disposed) return;
       dtcError = e.toString();
@@ -587,6 +604,95 @@ class DebugController extends ChangeNotifier {
     } finally {
       if (generation == _generation && !_disposed) {
         busy = false;
+        _notify();
+        _schedule();
+      }
+    }
+  }
+
+  bool _clearingDtcs = false;
+  bool get canClearDtcs => _session?.canClearDtcs == true;
+
+  /// Only called by the confirmed service-reset flow. Pause ordinary polling,
+  /// send one clear request, then read the ECU again before publishing a scan.
+  Future<List<String>> clearDtcs() async {
+    if (_clearingDtcs) throw StateError('DTC clearing is already in progress.');
+    final generation = _generation;
+    _clearingDtcs = true;
+    _timer?.cancel();
+    var ownsBusy = false;
+    var acknowledged = false;
+    var requested = false;
+    try {
+      final deadline = DateTime.now().add(const Duration(seconds: 15));
+      while (busy && DateTime.now().isBefore(deadline)) {
+        if (_disposed || generation != _generation) {
+          throw StateError(
+            'The scanner connection changed. Reconnect and retry.',
+          );
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+      }
+      final session = _session;
+      if (_disposed || generation != _generation || !ready || session == null) {
+        throw StateError(
+          'Connect the scanner to this vehicle before clearing DTCs.',
+        );
+      }
+      if (busy) throw StateError('The scanner is busy. Please try again.');
+      if (!session.canClearDtcs) {
+        throw UnsupportedError(
+          'DTC clearing is unavailable for this ECU profile.',
+        );
+      }
+      if ((rpm?.value ?? 0) > 0 || (speed?.value ?? 0) > 0) {
+        throw StateError(
+          'Stop the vehicle and switch the engine off, with ignition on, before clearing DTCs.',
+        );
+      }
+      busy = ownsBusy = true;
+      dtcError = null;
+      _notify();
+      requested = true;
+      await session.clearDtcs();
+      acknowledged = true;
+      if (_disposed || generation != _generation) {
+        throw StateError('The scanner connection changed during clearing.');
+      }
+      final scan = await session.retrieveDtcScan();
+      final remaining = scan.codes;
+      if (_disposed || generation != _generation) {
+        throw StateError('The scanner connection changed during verification.');
+      }
+      dtcs = remaining;
+      dtcScan = scan;
+      dtcTime = DateTime.now();
+      _syncEvidence();
+      _log(
+        'ECU accepted DTC clearing. Rescan returned ${remaining.length} code(s); this does not establish repair.',
+      );
+      return remaining;
+    } catch (failure) {
+      if (!_disposed && generation == _generation) {
+        dtcError = !requested
+            ? failure.toString()
+            : acknowledged
+            ? 'The ECU accepted clearing, but verification failed: $failure. Rescan before marking the DTC resolved.'
+            : 'DTC clearing was not confirmed: $failure. Rescan before retrying; the ECU may have received the request.';
+        _log(dtcError!);
+        _syncEvidence();
+        if (_channel?.valid != true) {
+          error = dtcError;
+          await disconnect(preserveError: true);
+        }
+      }
+      throw StateError(
+        dtcError ?? 'DTC clearing was interrupted. Reconnect and rescan.',
+      );
+    } finally {
+      _clearingDtcs = false;
+      if (!_disposed && generation == _generation) {
+        if (ownsBusy) busy = false;
         _notify();
         _schedule();
       }

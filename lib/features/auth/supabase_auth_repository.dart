@@ -42,12 +42,34 @@ class _CloudSession {
   final DateTime expiresAt;
   final Map<String, Object?> user;
   String get subject => _subject(user);
-  Map<String, Object?> toJson() => {
-    'access_token': accessToken,
-    'refresh_token': refreshToken,
-    'expires_at': expiresAt.millisecondsSinceEpoch ~/ 1000,
-    'user': user,
-  };
+  Map<String, Object?> toJson() {
+    final metadata = user['user_metadata'];
+    final name = metadata is Map ? metadata['name'] : null;
+    final phone = metadata is Map ? metadata['phone'] : null;
+    return {
+      'access_token': accessToken,
+      'refresh_token': refreshToken,
+      'expires_at': expiresAt.millisecondsSinceEpoch ~/ 1000,
+      // Persist only the documented account fields. Unexpected provider metadata
+      // (including activation tokens) must not enter remembered-session storage.
+      'user': {
+        'id': subject,
+        'email': user['email'],
+        'user_metadata': {
+          'name': name is String ? name : 'CarCare owner',
+          if (phone is String) 'phone': phone,
+        },
+        for (final key in const [
+          'status',
+          'accountState',
+          'account_state',
+          'emailVerificationState',
+          'email_verification_state',
+        ])
+          if (user.containsKey(key)) key: user[key],
+      },
+    };
+  }
 }
 
 String _subject(Map<String, Object?> user) {
@@ -67,6 +89,7 @@ class SupabaseAuthRepository
     implements
         AuthRepository,
         RemoteAccountRepository,
+        EmailVerificationRepository,
         RemoteAccountSession,
         RemoteContactProfile,
         AccountServiceAvailability,
@@ -209,6 +232,7 @@ class SupabaseAuthRepository
   });
   @override
   Account? get currentUser => _currentUser;
+
   @override
   Stream<void> get onSessionInvalidated => _invalidated.stream;
   @override
@@ -254,6 +278,71 @@ class SupabaseAuthRepository
       );
     }
     return value;
+  }
+
+  static bool _requiresVerification(Map<String, Object?> data) =>
+      data['verificationRequired'] == true ||
+      data['status'] == 'pending_verification' ||
+      data['accountState'] == 'pending_verification' ||
+      data['account_state'] == 'pending_verification' ||
+      data['emailVerificationState'] == 'pending' ||
+      data['email_verification_state'] == 'pending' ||
+      data['emailVerificationState'] == 'legacy' ||
+      data['email_verification_state'] == 'legacy';
+
+  void _requireActivated(
+    Map<String, Object?> data, [
+    Map<String, Object?>? sessionUser,
+  ]) {
+    final user = data['user'];
+    final sources = [
+      data,
+      if (user is Map<String, Object?>) user,
+      ?sessionUser,
+    ];
+    // Verification must never override an administrative suspension/disablement.
+    for (final source in sources) {
+      final state = source['accountState'] ?? source['account_state'];
+      final status = source['status'];
+      if (state == 'inactive' ||
+          state == 'suspended' ||
+          status is num && status != 1 && state != 'pending_verification') {
+        throw const SupabaseAccountApiException(
+          'Your account is inactive. Contact the administrator.',
+          code: 'account_inactive',
+          status: 403,
+        );
+      }
+    }
+    if (sources.any(_requiresVerification)) {
+      throw const EmailVerificationRequiredException();
+    }
+    for (final source in sources) {
+      for (final key in const ['accountState', 'account_state']) {
+        if (source.containsKey(key) && source[key] != 'active') {
+          throw const SupabaseAccountApiException(
+            'The account service returned an invalid account state. Please sign in again.',
+            code: 'invalid_session',
+            status: 401,
+          );
+        }
+      }
+      for (final key in const [
+        'emailVerificationState',
+        'email_verification_state',
+      ]) {
+        if (source.containsKey(key) && source[key] != 'verified') {
+          throw const EmailVerificationRequiredException();
+        }
+      }
+      if (source.containsKey('status') && source['status'] != 1) {
+        throw const SupabaseAccountApiException(
+          'The account service returned an invalid account state. Please sign in again.',
+          code: 'invalid_session',
+          status: 401,
+        );
+      }
+    }
   }
 
   Future<Account> _cacheUser(Map<String, Object?> user) async {
@@ -305,18 +394,29 @@ class SupabaseAuthRepository
     try {
       session = _CloudSession.fromJson(_object(response, 'session'));
     } on FormatException {
+      await _forget(notify: true);
       throw const AuthException(
         'The account service returned an invalid session.',
       );
+    } on AuthException {
+      await _forget(notify: true);
+      rethrow;
     }
     if (expectedSubject != null && session.subject != expectedSubject) {
       await _forget(notify: true);
       throw const AuthException('The account session changed. Sign in again.');
     }
     if (!session.expiresAt.isAfter(_now)) {
+      await _forget(notify: true);
       throw const AuthException(
         'The account service returned an expired session.',
       );
+    }
+    try {
+      _requireActivated(response, session.user);
+    } on AuthException {
+      await _forget(notify: true);
+      rethrow;
     }
     final account = await _cacheUser(session.user);
     _ensureOpen();
@@ -390,6 +490,12 @@ class SupabaseAuthRepository
           accessToken: session.accessToken,
         );
         final user = _object(data, 'user');
+        try {
+          _requireActivated(data);
+        } on EmailVerificationRequiredException {
+          await _forget(notify: true);
+          rethrow;
+        }
         if (_subject(user) != session.subject) {
           await _forget(notify: true);
           throw const AuthException(
@@ -424,19 +530,78 @@ class SupabaseAuthRepository
     required String name,
     required String email,
     required String password,
+  }) async {
+    final result = await registerWithVerification(
+      name: name,
+      email: email,
+      password: password,
+    );
+    if (result.verificationRequired) {
+      throw const EmailVerificationRequiredException();
+    }
+    return result.account!;
+  }
+
+  @override
+  Future<AccountRegistrationResult> registerWithVerification({
+    required String name,
+    required String email,
+    required String password,
   }) => _serialized(() async {
     _signedOutOnly();
     final error =
         AuthValidation.name(name) ?? AuthValidation.password(password);
     await _retryPendingDeletion();
     if (error != null) throw AuthException(error);
+    final address = _email(email);
     final data = await _call('register', {
       'name': name.trim(),
-      'email': _email(email),
+      'email': address,
       'password': password,
     });
-    // Registration deliberately returns to sign-in and sends no activation mail.
-    return _cacheUser(_object(data, 'user'));
+    final user = data['user'];
+    if (!_requiresVerification(data) &&
+        !(user is Map<String, Object?> && _requiresVerification(user))) {
+      final created = _object(data, 'user');
+      final subject = _subject(created);
+      _requireActivated(data);
+      // Older deployments return only the created user. Open the workspace
+      // only after the normal login endpoint approves that exact identity.
+      final signedIn = data.containsKey('session')
+          ? data
+          : await _call('login', {'email': address, 'password': password});
+      final account = await _accept(
+        signedIn,
+        rememberUntil: null,
+        expectedSubject: subject,
+      );
+      return AccountRegistrationResult(
+        email: account.email,
+        verificationRequired: false,
+        account: account,
+      );
+    }
+    final delivery = data['verificationEmailSent'];
+    final deliveryCode = data['verificationErrorCode'];
+    return AccountRegistrationResult(
+      email: address,
+      verificationRequired: true,
+      verificationEmailSent: delivery is bool ? delivery : null,
+      verificationErrorCode:
+          const {
+            'EMAIL_DELIVERY_FAILED',
+            'RESEND_RATE_LIMITED',
+            'VERIFICATION_UNAVAILABLE',
+          }.contains(deliveryCode)
+          ? deliveryCode as String
+          : null,
+    );
+  });
+
+  @override
+  Future<void> resendEmailVerification(String email) => _serialized(() async {
+    _signedOutOnly();
+    await _call('resend_verification', {'email': _email(email)});
   });
 
   @override
@@ -482,7 +647,11 @@ class SupabaseAuthRepository
       previous = _CloudSession.fromJson(
         data['session'] as Map<String, dynamic>,
       );
+      _requireActivated(previous.user);
       if (!deadline.isAfter(_now)) throw const FormatException();
+    } on AuthException {
+      await _forget(notify: false);
+      return null;
     } on FormatException {
       await _forget(notify: false);
       return null;
@@ -557,6 +726,12 @@ class SupabaseAuthRepository
       if (includePhone)
         'phone': phone?.trim().isEmpty == true ? null : phone?.trim(),
     });
+    try {
+      _requireActivated(data);
+    } on AuthException {
+      await _forget(notify: true);
+      rethrow;
+    }
     final user = _object(data, 'user');
     if (_subject(user) != subject) {
       await _forget(notify: true);
@@ -577,37 +752,26 @@ class SupabaseAuthRepository
   });
 
   @override
-  Future<void> changePassword(String currentPassword, String newPassword) =>
-      _serialized(() async {
-        final error = AuthValidation.password(newPassword);
-        if (error != null) throw AuthException(error);
-        if (currentPassword.isEmpty) {
-          throw const AuthException('Enter your current password.');
-        }
-        if (currentPassword == newPassword) {
-          throw const AuthException('Choose a different new password.');
-        }
-        final subject = (await _freshSession()).subject;
-        final data = await _authenticated('change_password', {
-          'current_password': currentPassword,
-          'new_password': newPassword,
-        });
-        await _accept(
-          data,
-          rememberUntil: _rememberUntil,
-          expectedSubject: subject,
-        );
-      });
+  Future<void> changePassword(String newPassword) => _serialized(() async {
+    final error = AuthValidation.password(newPassword);
+    if (error != null) throw AuthException(error);
+    final subject = (await _freshSession()).subject;
+    final data = await _authenticated('change_password', {
+      'new_password': newPassword,
+    });
+    await _accept(
+      data,
+      rememberUntil: _rememberUntil,
+      expectedSubject: subject,
+    );
+  });
 
   @override
-  Future<void> deleteAccount(String password) => _serialized(() async {
+  Future<void> deleteAccount() => _serialized(() async {
     // Never overwrite an earlier account's confirmed-deletion cleanup marker.
     await _retryPendingDeletion();
-    if (password.isEmpty) {
-      throw const AuthException('Enter your current password.');
-    }
     final subject = (await _freshSession()).subject;
-    _requireOk(await _authenticated('delete_account', {'password': password}));
+    _requireOk(await _authenticated('delete_account', {}));
     try {
       // A failed remote deletion never deletes the local owner or its records.
       // A confirmed remote deletion is retried on startup if SQLite cleanup

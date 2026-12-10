@@ -1,5 +1,6 @@
 import '../../core/storage/record_store.dart';
 import '../../obd/obd_session.dart';
+import '../../obd/dtc_scan.dart';
 import 'dtc_catalog.dart';
 
 class TelemetrySample {
@@ -42,31 +43,59 @@ class FaultSnapshot {
     required this.codes,
     required this.timestamp,
     this.protocolDefinitions = const [],
+    this.statuses = const {},
+    this.successfulScopes = const {},
   });
   final String id;
   final String vehicleId;
   final List<String> codes;
   final DateTime timestamp;
   final List<DtcDefinition> protocolDefinitions;
-  List<DtcDefinition> get definitions => codes
-      .map(
-        (code) =>
-            protocolDefinitions.where((d) => d.code == code).firstOrNull ??
-            DtcCatalog.lookup(code),
-      )
-      .toList();
-  bool get severe => definitions.any((definition) => definition.severe);
+  final Map<String, Set<DtcStatus>> statuses;
+  final Set<DtcStatus> successfulScopes;
+  Set<DtcStatus> statusFor(String code) =>
+      statuses[code] ?? {DtcStatus.unknown};
+  List<DtcDefinition> get definitions =>
+      codes
+          .where((code) => code != 'P0000')
+          .map(
+            (code) =>
+                protocolDefinitions.where((d) => d.code == code).firstOrNull ??
+                DtcCatalog.lookup(code),
+          )
+          .toList()
+        ..sort((a, b) => (b.severe ? 1 : 0).compareTo(a.severe ? 1 : 0));
+  bool get severe => definitions.any(
+    (definition) =>
+        definition.severe &&
+        statusFor(definition.code).contains(DtcStatus.confirmed),
+  );
   Map<String, Object?> toMap() => {
     'id': id,
     'vehicleId': vehicleId,
     'codes': codes,
     'timestamp': timestamp.toUtc().toIso8601String(),
+    'statuses': statuses.map(
+      (code, values) => MapEntry(code, values.map((s) => s.name).toList()),
+    ),
+    'successfulScopes': successfulScopes.map((s) => s.name).toList(),
   };
   factory FaultSnapshot.fromMap(Map<String, Object?> row) => FaultSnapshot(
     id: row['id']! as String,
     vehicleId: row['vehicleId']! as String,
     codes: (row['codes']! as List).cast<String>(),
     timestamp: DateTime.parse(row['timestamp']! as String),
+    statuses: (row['statuses'] as Map? ?? {}).map(
+      (code, values) => MapEntry(
+        code as String,
+        (values as List)
+            .map((s) => DtcStatus.values.byName(s as String))
+            .toSet(),
+      ),
+    ),
+    successfulScopes: (row['successfulScopes'] as List? ?? [])
+        .map((s) => DtcStatus.values.byName(s as String))
+        .toSet(),
   );
 }
 
@@ -84,18 +113,96 @@ abstract interface class TelemetryDataSource {
 class TelemetryRepository implements TelemetryDataSource {
   TelemetryRepository(this.store);
   final RecordStore store;
-  Future<List<DtcDefinition>> protocols(int ownerId) async =>
-      (await store.list(ownerId, 'dtcProtocol'))
-          .where(
-            (row) =>
-                row['code'] is String &&
-                DtcCatalog.isValidCode(row['code'] as String),
-          )
-          .map(DtcDefinition.fromProtocol)
-          .toList();
+  Future<FaultSnapshot?> latestScan(int ownerId, String vehicleId) async {
+    final history = await faultHistory(ownerId, vehicleId);
+    if (history.isEmpty) return null;
+    final latest = history.first;
+    final statuses = <String, Set<DtcStatus>>{
+      for (final entry in latest.statuses.entries)
+        entry.key: Set.of(entry.value),
+    };
+    for (final scope in DtcStatus.values) {
+      if (scope == DtcStatus.unknown ||
+          latest.successfulScopes.contains(scope)) {
+        continue;
+      }
+      final previous = history
+          .where((s) => s.successfulScopes.contains(scope))
+          .firstOrNull;
+      if (previous == null) continue;
+      for (final code in previous.codes.where(
+        (c) => previous.statusFor(c).contains(scope),
+      )) {
+        statuses.putIfAbsent(code, () => {}).add(scope);
+      }
+    }
+    return FaultSnapshot(
+      id: latest.id,
+      vehicleId: latest.vehicleId,
+      codes: ({...latest.codes, ...statuses.keys}.toList()..sort()),
+      timestamp: latest.timestamp,
+      protocolDefinitions: latest.protocolDefinitions,
+      statuses: statuses,
+      successfulScopes: latest.successfulScopes,
+    );
+  }
 
-  Future<DtcDefinition> definition(int ownerId, String code) async =>
-      (await protocols(ownerId)).where((d) => d.code == code).firstOrNull ??
+  Future<List<DtcDefinition>> protocols(
+    int ownerId, {
+    String? vehicleId,
+  }) async {
+    await DtcCatalog.load();
+    final vehicles = vehicleId == null
+        ? <Map<String, Object?>>[]
+        : await store.list(ownerId, 'vehicle');
+    final vehicle = vehicles.where((v) => v['id'] == vehicleId).firstOrNull;
+    final rows =
+        (await store.list(ownerId, 'dtcProtocol'))
+            .where(
+              (row) =>
+                  (row['vehicleId'] == null || row['vehicleId'] == vehicleId) &&
+                  (row['make'] == null || row['make'] == vehicle?['make']) &&
+                  (row['model'] == null || row['model'] == vehicle?['model']),
+            )
+            .toList()
+          ..sort(
+            (a, b) =>
+                (b['vehicleId'] != null
+                        ? 3
+                        : b['model'] != null
+                        ? 2
+                        : b['make'] != null
+                        ? 1
+                        : 0)
+                    .compareTo(
+                      a['vehicleId'] != null
+                          ? 3
+                          : a['model'] != null
+                          ? 2
+                          : a['make'] != null
+                          ? 1
+                          : 0,
+                    ),
+          );
+    return rows
+        .where(
+          (row) =>
+              row['code'] is String &&
+              DtcCatalog.isValidCode(row['code'] as String),
+        )
+        .map(DtcDefinition.fromProtocol)
+        .toList();
+  }
+
+  Future<DtcDefinition> definition(
+    int ownerId,
+    String code, {
+    String? vehicleId,
+  }) async =>
+      (await protocols(
+        ownerId,
+        vehicleId: vehicleId,
+      )).where((d) => d.code == code.trim().toUpperCase()).firstOrNull ??
       DtcCatalog.lookup(code);
   Future<bool> saveReading(
     int ownerId,
@@ -136,10 +243,16 @@ class TelemetryRepository implements TelemetryDataSource {
     int ownerId,
     String vehicleId,
     List<String> codes,
-    DateTime timestamp,
-  ) async {
+    DateTime timestamp, {
+    DtcScan? scan,
+  }) async {
     final normalized =
-        codes.map((code) => code.toUpperCase().trim()).toSet().toList()..sort();
+        codes
+            .map((code) => code.toUpperCase().trim())
+            .where((code) => code != 'P0000')
+            .toSet()
+            .toList()
+          ..sort();
     if (normalized.any((code) => !DtcCatalog.isValidCode(code))) {
       throw ArgumentError('Cannot persist malformed DTCs.');
     }
@@ -148,7 +261,13 @@ class TelemetryRepository implements TelemetryDataSource {
       vehicleId: vehicleId,
       codes: List.unmodifiable(normalized),
       timestamp: timestamp,
-      protocolDefinitions: await protocols(ownerId),
+      protocolDefinitions: await protocols(ownerId, vehicleId: vehicleId),
+      statuses:
+          scan?.statuses ??
+          {
+            for (final code in normalized) code: {DtcStatus.unknown},
+          },
+      successfulScopes: scan?.successfulScopes ?? {},
     );
     await store.put(
       ownerId,
@@ -157,6 +276,12 @@ class TelemetryRepository implements TelemetryDataSource {
       snapshot.toMap(),
       vehicleId: vehicleId,
     );
+    // Status evidence stays device-local even when an older cloud schema
+    // round-trips only codes and timestamps. Historical detections are intact.
+    await store.put(ownerId, 'dtcScanStatus', snapshot.id, {
+      'statuses': snapshot.toMap()['statuses'],
+      'successfulScopes': snapshot.toMap()['successfulScopes'],
+    }, vehicleId: vehicleId);
     return snapshot;
   }
 
@@ -181,16 +306,33 @@ class TelemetryRepository implements TelemetryDataSource {
     int ownerId,
     String vehicleId,
   ) async {
-    final catalog = await protocols(ownerId);
+    final catalog = await protocols(ownerId, vehicleId: vehicleId);
+    final statusRows = {
+      for (final row in await store.list(
+        ownerId,
+        'dtcScanStatus',
+        vehicleId: vehicleId,
+      ))
+        row['id']: row,
+    };
     final values = (await store.list(ownerId, 'dtc', vehicleId: vehicleId)).map(
       (row) {
-        final fault = FaultSnapshot.fromMap(row);
+        final evidence = statusRows[row['id']];
+        final fault = FaultSnapshot.fromMap({
+          ...row,
+          if (evidence != null) ...{
+            'statuses': evidence['statuses'],
+            'successfulScopes': evidence['successfulScopes'],
+          },
+        });
         return FaultSnapshot(
           id: fault.id,
           vehicleId: fault.vehicleId,
           codes: fault.codes,
           timestamp: fault.timestamp,
           protocolDefinitions: catalog,
+          statuses: fault.statuses,
+          successfulScopes: fault.successfulScopes,
         );
       },
     ).toList()..sort((a, b) => b.timestamp.compareTo(a.timestamp));
@@ -200,6 +342,32 @@ class TelemetryRepository implements TelemetryDataSource {
   @override
   Future<FaultSnapshot?> latestFaults(int ownerId, String vehicleId) async {
     final history = await faultHistory(ownerId, vehicleId);
-    return history.isEmpty ? null : history.first;
+    if (history.isEmpty) return null;
+    final latest = history.first;
+    final resolutions = await store.list(
+      ownerId,
+      'dtcResolution',
+      vehicleId: vehicleId,
+    );
+    final codes = latest.codes
+        .where(
+          (code) => !resolutions.any(
+            (r) =>
+                r['code'] == code &&
+                !latest.timestamp.isAfter(
+                  DateTime.parse(r['faultTimestamp'] as String),
+                ),
+          ),
+        )
+        .toList();
+    return FaultSnapshot(
+      id: latest.id,
+      vehicleId: latest.vehicleId,
+      codes: codes,
+      timestamp: latest.timestamp,
+      protocolDefinitions: latest.protocolDefinitions,
+      statuses: latest.statuses,
+      successfulScopes: latest.successfulScopes,
+    );
   }
 }

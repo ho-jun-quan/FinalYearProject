@@ -1,6 +1,9 @@
 import '../../core/storage/record_store.dart';
 import '../vehicles/vehicles.dart';
 import '../maintenance/maintenance.dart';
+import '../diagnostics/dtc_presentation.dart';
+import '../../l10n/diagnostic_localization.dart';
+import '../../l10n/locale_controller.dart';
 
 class AppNotification {
   const AppNotification({
@@ -13,6 +16,7 @@ class AppNotification {
     this.dedupeKey,
     this.severe = false,
     this.type = 'general',
+    this.messageData = const {},
   });
   factory AppNotification.create({
     required String title,
@@ -21,6 +25,7 @@ class AppNotification {
     String? dedupeKey,
     bool severe = false,
     String type = 'general',
+    Map<String, Object?> messageData = const {},
   }) => AppNotification(
     id: newRecordId(),
     title: title,
@@ -30,6 +35,7 @@ class AppNotification {
     dedupeKey: dedupeKey,
     severe: severe,
     type: type,
+    messageData: messageData,
   );
   final String id;
   final String title;
@@ -40,6 +46,38 @@ class AppNotification {
   final String? dedupeKey;
   final bool severe;
   final String type;
+  final Map<String, Object?> messageData;
+  bool get isFault =>
+      type == 'fault' ||
+      severe ||
+      title.startsWith('Critical fault warning') ||
+      RegExp(r'\b[PCBU][0-3][0-9A-F]{3}\b').hasMatch(body);
+  String get displayBody => isFault
+      ? localizedDiagnostic(
+          dtcSummaryText(
+            body,
+            critical: severe || title.startsWith('Critical fault warning'),
+          ),
+        )
+      : type == 'maintenance' && messageData['plate'] is String
+      ? messageData['due'] == true
+            ? CarCareLocale.messages.maintenanceDueBody(
+                messageData['plate'] as String,
+              )
+            : CarCareLocale.messages.maintenanceSoonBody(
+                messageData['plate'] as String,
+              )
+      : body;
+  String get displayTitle => isFault
+      ? CarCareLocale.text(dtcSummaryTitle(title))
+      : type == 'maintenance' && messageData['name'] is String
+      ? CarCareLocale.messages.maintenanceTitle(
+          messageData['name'] as String,
+          CarCareLocale.text(
+            messageData['due'] == true ? 'Service due' : 'Due soon',
+          ),
+        )
+      : title;
   AppNotification copyWith({bool? read}) => AppNotification(
     id: id,
     title: title,
@@ -50,6 +88,7 @@ class AppNotification {
     dedupeKey: dedupeKey,
     severe: severe,
     type: type,
+    messageData: messageData,
   );
   Map<String, Object?> toJson() => {
     'id': id,
@@ -61,6 +100,7 @@ class AppNotification {
     'dedupeKey': dedupeKey,
     'severe': severe,
     'type': type,
+    'messageData': messageData,
   };
   factory AppNotification.fromJson(Map<String, Object?> json) =>
       AppNotification(
@@ -73,6 +113,9 @@ class AppNotification {
         dedupeKey: json['dedupeKey'] as String?,
         severe: json['severe'] == true,
         type: json['type'] as String? ?? 'general',
+        messageData: Map<String, Object?>.from(
+          json['messageData'] as Map? ?? const {},
+        ),
       );
 }
 
@@ -169,6 +212,11 @@ class LocalNotificationRepository implements NotificationRepository {
             '${vehicle.plate}: service ${status.due ? 'is due' : 'is approaching'}. Check your mileage and service date.',
         vehicleId: vehicle.id,
         type: 'maintenance',
+        messageData: {
+          'name': interval.name,
+          'plate': vehicle.plate,
+          'due': status.due,
+        },
         dedupeKey:
             'maintenance:${vehicle.id}:${interval.id}:${interval.baselineDate.toIso8601String()}:${interval.baselineMileage}:${status.due ? 'due' : 'soon'}',
       );

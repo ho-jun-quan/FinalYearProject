@@ -1,5 +1,6 @@
 import { createHandler } from "./handler.ts";
 import { SupabaseAccountBackend } from "./supabase_backend.ts";
+import { PortalVerificationSender } from './portal_verification.ts';
 
 // Never put secret values in this file, Flutter defines/assets, or config.toml.
 const url = Deno.env.get("SUPABASE_URL");
@@ -11,5 +12,8 @@ if (!url || !publicKey || !secretKey) {
     code: "account_setup_required", message: "Account service is not configured.",
   } }), { status: 503, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } }));
 } else {
-  Deno.serve(createHandler(new SupabaseAccountBackend(url, publicKey, secretKey)));
+  const verification = new PortalVerificationSender(
+    Deno.env.get('CARCARE_CUSTOMER_VERIFICATION_API_URL'),
+  );
+  Deno.serve(createHandler(new SupabaseAccountBackend(url, publicKey, secretKey, verification)));
 }

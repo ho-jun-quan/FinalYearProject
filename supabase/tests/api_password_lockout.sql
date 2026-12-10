@@ -10,6 +10,13 @@ select ok(has_function_privilege('service_role','public.carcare_finish_password_
 insert into auth.users(id,email,raw_user_meta_data) values
  ('00000000-0000-4000-8000-000000000011','api-lockout-test@example.invalid','{"name":"API Tester"}'),
  ('00000000-0000-4000-8000-000000000012','api-lockout-other@example.invalid','{"name":"Other Tester"}');
+-- Lockout fixtures have independently completed mailbox activation.
+select is((select result from public.mobile_customer_issue_verification('api-lockout-test@example.invalid',
+ encode(sha256(convert_to('api-lockout-test@example.invalid','UTF8')),'hex'),repeat('a',64),now()+interval '24 hours')),'issued','lockout fixture activation link issued');
+select is((select result from public.mobile_customer_consume_verification(repeat('a',64))),'success','lockout fixture activated');
+select is((select result from public.mobile_customer_issue_verification('api-lockout-other@example.invalid',
+ encode(sha256(convert_to('api-lockout-other@example.invalid','UTF8')),'hex'),repeat('b',64),now()+interval '24 hours')),'issued','second lockout fixture activation link issued');
+select is((select result from public.mobile_customer_consume_verification(repeat('b',64))),'success','second lockout fixture activated');
 insert into auth.sessions(id,user_id) values
  ('10000000-0000-4000-8000-000000000011','00000000-0000-4000-8000-000000000011'),
  ('10000000-0000-4000-8000-000000000012','00000000-0000-4000-8000-000000000012'),

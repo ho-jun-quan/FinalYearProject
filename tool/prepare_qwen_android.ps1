@@ -1,5 +1,6 @@
 param(
     [Parameter(Mandatory = $true)][string]$AiWorkspace,
+    [string]$Model,
     [string]$Cmake,
     [string]$Ninja,
     [string]$Ndk
@@ -27,10 +28,10 @@ function Copy-App([string]$source, [string]$relative) {
     Copy-Item -LiteralPath $source -Destination $target -Force
 }
 $manifest = Get-Content -LiteralPath (App-Path 'assets/ai/model_manifest.json') -Raw | ConvertFrom-Json
-if ($manifest.model_id -ne 'carcare-rpm-q4-v1' -or
-    $manifest.sha256 -ne 'b000353794020935c052d3df7bd823e7a2d0f9fe2e1676fca0a54be6fb2cc1f6' -or
+if ($manifest.model_id -ne 'carcare-vehicle-chat-q4-v1' -or
+    $manifest.sha256 -ne 'd1018fe187c56f661b765b36b483dccfa438215970985d5821d7d5702eb3fc0d' -or
     $manifest.bytes -ne 397807520) { throw 'Unexpected model manifest' }
-$model = Join-Path $aiRoot 'carcare_ml/artifacts/carcare-0.5b-q4_k_m.gguf'
+if (-not $Model) { $Model = App-Path $manifest.model_asset }
 Verify-File $model $manifest.bytes $manifest.sha256
 $runtimeRoot = Join-Path $aiRoot 'carcare_ml/artifacts/runtime-android'
 $lockPath = Join-Path $aiRoot 'carcare_ml/artifacts/llama-runtime-lock.json'
@@ -54,7 +55,9 @@ foreach ($executable in @($Cmake, $Ninja)) {
     if (-not (Test-Path -LiteralPath $executable -PathType Leaf)) { throw "Missing build tool: $executable" }
 }
 # No app files are changed until model, runtime and toolchain inputs pass checks.
-Copy-App $model 'assets/ai/carcare-rpm-q4_k_m.gguf'
+if ([IO.Path]::GetFullPath($Model) -ne (App-Path $manifest.model_asset)) {
+    Copy-App $Model $manifest.model_asset
+}
 foreach ($entry in $runtimeFiles) {
     $relative = $entry.Name
     if ($relative.StartsWith('include/')) { $destination = 'android/app/src/main/cpp/' + $relative }
@@ -78,5 +81,5 @@ if ($LASTEXITCODE -ne 0) { throw 'JNI CMake configuration failed' }
 & $Cmake --build $build --target carcare_qwen
 if ($LASTEXITCODE -ne 0) { throw 'JNI compilation failed' }
 Copy-App (Join-Path $build 'libcarcare_qwen.so') 'android/app/src/main/jniLibs/arm64-v8a/libcarcare_qwen.so'
-Verify-File (App-Path 'assets/ai/carcare-rpm-q4_k_m.gguf') $manifest.bytes $manifest.sha256
+Verify-File (App-Path $manifest.model_asset) $manifest.bytes $manifest.sha256
 Write-Output 'Pinned Qwen assets and Android arm64 runtime prepared.'

@@ -1,5 +1,7 @@
 # CarCare customer Android application
 
+AI Health Summary now uses the [updated 3 December vehicle-chat model](docs/vehicle_chat_model_update.md).
+
 Flutter/Dart Material 3 application targeting Google Pixel 6, with Supabase
 accounts, synchronized vehicles and service intervals, real OBD telemetry/DTC
 history, workshop appointments/emergency requests, profile and appearance settings.
@@ -9,8 +11,9 @@ local functionality.
 
 The normal entry point uses the Supabase `client-account` Edge Function for
 registration, login, profile/password changes, deletion and emailed-code password
-recovery. Account activation emails and verification gating are deliberately
-excluded. Remember Me stores rotating session credentials in OS secure storage
+recovery. Email activation and resend are implemented with the workshop portal;
+the [coordinated verification deployment](docs/supabase_accounts.md#email-verification-integration-1-december-2026-not-deployed)
+is still required before production use. Remember Me stores rotating session credentials in OS secure storage
 for up to 30 days; Supabase passwords are never copied into SQLite. CarCare's API
 enforces three failed attempts / 15 minutes using private database counters.
 This works on the current hosted plan without a paid Auth hook. Native Supabase

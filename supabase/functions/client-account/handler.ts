@@ -5,6 +5,8 @@ export interface AccountUser {
   email: string;
   user_metadata: { name: string; phone?: string | null };
   status?: number;
+  accountState?: string;
+  emailVerificationState?: string;
 }
 
 export interface AccountSession {
@@ -39,6 +41,7 @@ export interface AccountBackend {
   deleteUser(userId: string): Promise<void>;
   revoke(accessToken: string, scope: "local" | "global"): Promise<void>;
   sendRecovery(email: string): Promise<void>;
+  sendVerification(email: string): Promise<void>;
   verifyRecovery(email: string, token: string): Promise<AccountSession>;
   lockUntil(email: string): Promise<string | null>;
 }
@@ -63,16 +66,19 @@ const headers = {
   "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
-const publicActions = new Set(["register", "login", "refresh", "recover", "reset_password"]);
+const publicActions = new Set(["register", "login", "refresh", "recover", "reset_password", "resend_verification"]);
 const fields: Record<string, string[]> = {
   register: ["name", "email", "password"],
   login: ["email", "password"],
   refresh: ["refresh_token"],
   account: [],
   update_profile: ["name", "email", "phone"],
-  change_password: ["current_password", "new_password"],
+  // Accept but ignore old password fields while older app builds are in use.
+  // Authorization comes exclusively from the verified live bearer below.
+  change_password: ["new_password", "current_password"],
   delete_account: ["password"],
   recover: ["email"],
+  resend_verification: ["email"],
   reset_password: ["email", "token", "new_password"],
   logout: [],
 };
@@ -115,7 +121,21 @@ function newPassword(body: Record<string, unknown>, key = "new_password"): strin
 function safeUser(user: AccountUser): AccountUser {
   return { id: user.id, email: user.email, user_metadata: { name: user.user_metadata.name,
     ...(user.user_metadata.phone === undefined ? {} : {phone:user.user_metadata.phone}) },
-    ...(user.status === undefined ? {} : {status:user.status}) };
+    ...(user.status === undefined ? {} : {status:user.status}),
+    ...(user.accountState === undefined ? {} : {accountState:user.accountState}),
+    ...(user.emailVerificationState === undefined ? {} : {emailVerificationState:user.emailVerificationState}) };
+}
+
+async function requestActivation(backend: AccountBackend, email: string) {
+  try {
+    await backend.sendVerification(email);
+    return {verificationEmailSent:true};
+  } catch (error) {
+    // The email change is already committed; report delivery separately.
+    const code=error instanceof BackendFailure&&['RESEND_RATE_LIMITED','EMAIL_DELIVERY_FAILED'].includes(error.code)
+      ?error.code:'VERIFICATION_UNAVAILABLE';
+    return {verificationEmailSent:false,verificationErrorCode:code};
+  }
 }
 
 function safeSession(session: AccountSession): AccountSession {
@@ -176,29 +196,13 @@ async function credentialFailure(backend: AccountBackend, address: string, error
   if (lockedUntil) {
     throw new ApiFailure(429, "account_locked", "Too many failed attempts. Try again after 15 minutes.", lockedUntil);
   }
+  if (error instanceof BackendFailure && ["EMAIL_NOT_VERIFIED", "email_not_verified", "email_not_confirmed"].includes(error.code)) {
+    throw new ApiFailure(403, "EMAIL_NOT_VERIFIED", "Activate your account using the link in your email, then sign in.");
+  }
   if (error instanceof BackendFailure && ["over_request_rate_limit", "over_email_send_rate_limit"].includes(error.code)) {
     throw new ApiFailure(429, "rate_limited", "Too many requests. Please try again later.");
   }
   throw new ApiFailure(401, "invalid_credentials", "Invalid email or password.");
-}
-
-async function provePassword(backend: AccountBackend, user: AccountUser, password: string): Promise<AccountSession> {
-  let proof: AccountSession;
-  try { proof = await backend.signIn(user.email, password); }
-  catch (error) {
-    try { return await credentialFailure(backend, user.email, error); }
-    catch (failure) {
-      if (failure instanceof ApiFailure && failure.code === "invalid_credentials") {
-        throw new ApiFailure(400, "current_password_invalid", "The current password is incorrect.");
-      }
-      throw failure;
-    }
-  }
-  if (proof.user.id !== user.id) {
-    await backend.revoke(proof.access_token, "local");
-    throw new ApiFailure(401, "invalid_session", "Your account session changed. Please sign in again.");
-  }
-  return proof;
 }
 
 export function createHandler(backend: AccountBackend) {
@@ -231,7 +235,21 @@ export function createHandler(backend: AccountBackend) {
         case "register": {
           const displayName = name(body), address = email(body), password = newPassword(body, "password");
           await backend.consumePublicAction("register", address);
-          return response({ user: safeUser(await backend.createUser(displayName, address, password)) }, 201);
+          const created = await backend.createUser(displayName, address, password);
+          if (created.status !== 1 || created.accountState !== 'active' || created.emailVerificationState !== 'verified') {
+            throw new BackendFailure('account_setup_required', 503);
+          }
+          const session = await backend.signIn(address, password);
+          try {
+            if (session.user.id !== created.id) {
+              throw new ApiFailure(401, 'invalid_session', 'Please sign in again.');
+            }
+            await backend.assertLiveSession(session.access_token, created.id);
+          } catch (error) {
+            try { await backend.revoke(session.access_token, 'local'); } catch { /* Do not return this session. */ }
+            throw error;
+          }
+          return response({ user: safeUser(created), session: safeSession(session) }, 201);
         }
         case "login": {
           const address = email(body), password = required(body, "password", 128);
@@ -251,41 +269,31 @@ export function createHandler(backend: AccountBackend) {
           if (body.phone !== undefined && body.phone !== null && (typeof body.phone !== 'string' || body.phone.length > 40)) throw new ApiFailure(400,'invalid_input','Enter a valid phone number.');
           const updated = await backend.updateUser(user!.id, { name: name(body), email: email(body),
             ...(body.phone === undefined ? {} : {phone:body.phone as string|null}) });
+          if(updated.emailVerificationState==='pending'){
+            const delivery=await requestActivation(backend,updated.email);
+            try{await backend.revoke(bearer,'global');}catch{/* Live database gates already deny this identity. */}
+            return response({user:safeUser(updated),status:'pending_verification',verificationRequired:true,...delivery});
+          }
           return response({ user: safeUser(updated) });
         }
         case "change_password": {
-          const current = required(body, "current_password", 128), next = newPassword(body);
-          if (current === next) throw new ApiFailure(400, "same_password", "Choose a different new password.");
-          const proof = await provePassword(backend, user!, current);
-          let updated = false;
-          try {
-            await backend.updateUser(user!.id, { password: next });
-            updated = true;
-            // Revoke before creating the replacement session. Never return the
-            // temporary password-proof session or leave old refresh sessions.
-            await backend.revoke(proof.access_token, "global");
-            const session = await backend.signIn(user!.email, next);
-            if (session.user.id !== user!.id) {
-              await backend.revoke(session.access_token, "local");
-              throw new ApiFailure(401, "invalid_session", "Please sign in again.");
-            }
-            return response({ session: safeSession(session) });
-          } finally {
-            // A failed update must also clean up its temporary proof session.
-            // Once updated, global revocation above is authoritative.
-            if (!updated) await backend.revoke(proof.access_token, "local");
+          const next = newPassword(body);
+          await backend.updateUser(user!.id, { password: next });
+          // The verified live bearer authorizes the change. Revoke existing
+          // sessions before issuing a replacement using the new password.
+          await backend.revoke(bearer, "global");
+          const session = await backend.signIn(user!.email, next);
+          if (session.user.id !== user!.id) {
+            await backend.revoke(session.access_token, "local");
+            throw new ApiFailure(401, "invalid_session", "Please sign in again.");
           }
+          return response({ session: safeSession(session) });
         }
         case "delete_account": {
-          const proof = await provePassword(backend, user!, required(body, "password", 128));
-          let deleted = false;
-          try {
-            await backend.deleteUser(user!.id);
-            deleted = true; // Auth deletion cascades sessions and our profile.
-            return response({ ok: true });
-          } finally {
-            if (!deleted) await backend.revoke(proof.access_token, "local");
-          }
+          // Target only the identity verified from the live bearer. A second
+          // sign-in could block deletion behind password-check lockout/rate limits.
+          await backend.deleteUser(user!.id);
+          return response({ ok: true });
         }
         case "recover": {
           const address = email(body);
@@ -296,6 +304,18 @@ export function createHandler(backend: AccountBackend) {
           // Never disclose account existence or return recovery tokens.
           try { await backend.sendRecovery(address); } catch { /* generic response */ }
           return response({ ok: true });
+        }
+        case "resend_verification": {
+          const address=email(body);
+          try{await backend.sendVerification(address);}
+          catch(error){
+            // Preserve the generic public outcome for eligible recipients too.
+            if(!(error instanceof BackendFailure)||error.code!=='EMAIL_DELIVERY_FAILED')throw error;
+          }
+          return response({
+            ok: true,
+            message: "If this account is eligible, an activation link will be sent.",
+          }, 202);
         }
         case "reset_password": {
           const address = email(body), token = required(body, "token", 10), next = newPassword(body);
@@ -331,6 +351,18 @@ export function createHandler(backend: AccountBackend) {
           ...(error.lockedUntil ? { locked_until: error.lockedUntil } : {}) } }, error.status);
       }
       if (error instanceof BackendFailure) {
+        if (["EMAIL_NOT_VERIFIED", "email_not_verified", "email_not_confirmed"].includes(error.code)) {
+          return response({error:{code:"EMAIL_NOT_VERIFIED",message:"Activate your account using the link in your email, then sign in."}},403);
+        }
+        if (error.code === 'RESEND_RATE_LIMITED') {
+          return response({error:{code:'RESEND_RATE_LIMITED',message:'Wait at least 60 seconds before resending. If you have made several requests, try again later.'}},429);
+        }
+        if (error.code === 'VERIFICATION_UNAVAILABLE') {
+          return response({error:{code:'VERIFICATION_UNAVAILABLE',message:'Email verification is unavailable. Please try again later.'}},503);
+        }
+        if (error.code === 'EMAIL_DELIVERY_FAILED') {
+          return response({error:{code:'EMAIL_DELIVERY_FAILED',message:'The activation email could not be sent. Please try again later.'}},503);
+        }
         if (error.code === 'account_inactive') return response({error:{code:'account_inactive',message:'Account is inactive.'}},403);
         if (error.code === 'legacy_account_link_required') return response({error:{code:'legacy_account_link_required',message:'Administrator identity linking is required.'}},409);
         if (error.code === "account_setup_required") {

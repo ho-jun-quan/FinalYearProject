@@ -122,7 +122,7 @@ async function main() {
     rejected(await edge('reset_password', {email: context.email, token: expiryToken, new_password: password()}), 'Expired recovery code', ['invalid_recovery_code']);
     active = session(success(await edge('login', {email: context.email, password: recoveredPassword}), 200, 'Password unchanged after expired recovery'), context, 'Final session');
     pass('Recovery code expires after the configured 600 seconds');
-    success(await edge('delete_account', {password: recoveredPassword}, active.access_token), 200, 'Disposable recovery deletion');
+    success(await edge('delete_account', {}, active.access_token), 200, 'Disposable recovery deletion');
     assertNoResidue(config, context);
   } catch (error) { failure = error; }
   finally {

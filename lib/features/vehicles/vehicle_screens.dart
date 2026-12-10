@@ -1,3 +1,4 @@
+import 'package:carcare_mobileapp/l10n/locale_controller.dart';
 import 'package:flutter/material.dart';
 
 import '../../app/app_controller.dart';
@@ -11,14 +12,14 @@ class VehicleListScreen extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: app,
     builder: (context, _) => Scaffold(
-      appBar: AppBar(title: const Text('My vehicles')),
+      appBar: AppBar(title: const LocalizedText('My vehicles')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => Navigator.push(
           context,
           MaterialPageRoute<void>(builder: (_) => VehicleFormScreen(app: app)),
         ),
         icon: const Icon(Icons.add),
-        label: const Text('Add vehicle'),
+        label: const LocalizedText('Add vehicle'),
       ),
       body: ContentList(
         children: [
@@ -47,7 +48,7 @@ class VehicleListScreen extends StatelessWidget {
                   ),
                 ),
                 trailing: IconButton(
-                  tooltip: 'Delete vehicle',
+                  tooltip: CarCareLocale.text('Delete vehicle'),
                   icon: const Icon(Icons.delete_outline),
                   onPressed: () async {
                     if (!await confirmAction(
@@ -202,7 +203,7 @@ class _OdometerCorrectionScreenState extends State<OdometerCorrectionScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Correct odometer')),
+    appBar: AppBar(title: const LocalizedText('Correct odometer')),
     body: ContentList(
       children: [
         Text(widget.vehicle.displayName),

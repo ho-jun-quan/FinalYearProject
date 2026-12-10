@@ -12,9 +12,58 @@ enum BookingStatus {
   cancelled,
 }
 
+bool hasActiveEmergencyAppointment(
+  Iterable<Booking> bookings,
+  String vehicleId,
+) => bookings.any(
+  (b) =>
+      b.vehicleId == vehicleId &&
+      b.emergency &&
+      !{
+        BookingStatus.draft,
+        BookingStatus.denied,
+        BookingStatus.completed,
+        BookingStatus.cancelled,
+      }.contains(b.status),
+);
+
 enum WorkshopMode { selected, nearby }
 
-enum TransportMethod { flatbed, wheelLift, strap, ownPower }
+// Retain the original values so saved drafts and appointment history still load.
+enum TransportMethod {
+  flatbed,
+  wheelLift,
+  strap,
+  ownPower,
+  drive,
+  workshopTow,
+  ownTow,
+}
+
+extension EmergencyTransport on TransportMethod {
+  bool get isDriving =>
+      this == TransportMethod.drive || this == TransportMethod.ownPower;
+  TransportMethod get selection => switch (this) {
+    TransportMethod.ownPower => TransportMethod.drive,
+    TransportMethod.flatbed ||
+    TransportMethod.wheelLift ||
+    TransportMethod.strap => TransportMethod.ownTow,
+    _ => this,
+  };
+  String get label => switch (this) {
+    TransportMethod.drive || TransportMethod.ownPower => 'Drive',
+    TransportMethod.workshopTow => 'Workshop Tow',
+    TransportMethod.ownTow => 'Own Tow',
+    TransportMethod.flatbed => 'Flatbed truck',
+    TransportMethod.wheelLift => 'Wheel-lift truck',
+    TransportMethod.strap => 'Tow strap',
+  };
+}
+
+/// A workshop wall time; its fields must not be converted to the device's zone.
+String workshopDateText(DateTime value) =>
+    '${value.year}-${value.month.toString().padLeft(2, '0')}-${value.day.toString().padLeft(2, '0')} '
+    '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
 
 class Booking {
   const Booking({
@@ -27,6 +76,8 @@ class Booking {
     required this.customerSnapshot,
     required this.vehicleSnapshot,
     this.notes = '',
+    this.selectedMaintenanceItems = const {},
+    this.additionalNotes,
     this.serviceType = 'Routine maintenance',
     this.dtcCodes = const [],
     this.telemetrySnapshot = const {},
@@ -46,6 +97,7 @@ class Booking {
     this.revision = 0,
     this.dispatchRecipientCount = 0,
     this.locationRecordedAt,
+    this.locationTransmittedAt,
     this.lastSyncedAt,
     this.remoteStatusText,
     this.submissionPending = false,
@@ -53,6 +105,14 @@ class Booking {
     this.emergencyStatus,
     this.bayNumber,
     this.assignedMechanic,
+    this.workshopTimeZone,
+    this.workshopLocalStart,
+    this.appointmentId,
+    this.workshopLatitude,
+    this.workshopLongitude,
+    this.trackingTerminated = false,
+    this.towingWaitMinutes = 0,
+    this.towingWaitUntil,
   });
   factory Booking.create({
     required String vehicleId,
@@ -61,6 +121,8 @@ class Booking {
     required Map<String, Object?> customerSnapshot,
     required Map<String, Object?> vehicleSnapshot,
     String notes = '',
+    Map<String, String> selectedMaintenanceItems = const {},
+    String? additionalNotes,
     String serviceType = 'Routine maintenance',
     List<String> dtcCodes = const [],
     Map<String, Object?> telemetrySnapshot = const {},
@@ -84,6 +146,8 @@ class Booking {
       customerSnapshot: Map.unmodifiable(customerSnapshot),
       vehicleSnapshot: Map.unmodifiable(vehicleSnapshot),
       notes: notes.trim(),
+      selectedMaintenanceItems: Map.unmodifiable(selectedMaintenanceItems),
+      additionalNotes: additionalNotes,
       serviceType: serviceType,
       dtcCodes: List.unmodifiable(dtcCodes),
       telemetrySnapshot: Map.unmodifiable(telemetrySnapshot),
@@ -105,6 +169,8 @@ class Booking {
   final String workshopName;
   final String serviceType;
   final String notes;
+  final Map<String, String> selectedMaintenanceItems;
+  final String? additionalNotes;
   final Map<String, Object?> customerSnapshot;
   final Map<String, Object?> vehicleSnapshot;
   final List<String> dtcCodes;
@@ -114,8 +180,24 @@ class Booking {
   final WorkshopMode workshopMode;
   final TransportMethod transport;
 
-  /// User-provided estimate; it is not an ETA returned by a dispatcher.
+  /// Arrival estimate, refreshed from OSRM while the emergency journey is active.
   final DateTime? eta;
+  final String? appointmentId;
+  final double? workshopLatitude;
+  final double? workshopLongitude;
+  final bool trackingTerminated;
+  // Legacy fields retained for historical records only.
+  final int towingWaitMinutes;
+  final DateTime? towingWaitUntil;
+  bool get activeEmergency =>
+      emergency &&
+      remoteId != null &&
+      !submissionPending &&
+      !isHistory &&
+      status != BookingStatus.draft;
+  bool get awaitingArrival =>
+      activeEmergency &&
+      {BookingStatus.pending, BookingStatus.approved}.contains(status);
   final bool locationConsent;
   final double? latitude;
   final double? longitude;
@@ -127,6 +209,7 @@ class Booking {
   final int revision;
   final int dispatchRecipientCount;
   final DateTime? locationRecordedAt;
+  final DateTime? locationTransmittedAt;
   final DateTime? lastSyncedAt;
   final String? remoteStatusText;
   final bool submissionPending;
@@ -134,6 +217,8 @@ class Booking {
   final String? emergencyStatus;
   final String? bayNumber;
   final String? assignedMechanic;
+  final String? workshopTimeZone;
+  final DateTime? workshopLocalStart;
   bool get modifiable =>
       !submissionPending &&
       remoteId != null &&
@@ -167,6 +252,8 @@ class Booking {
     DateTime? scheduledAt,
     String? workshopName,
     String? notes,
+    Map<String, String>? selectedMaintenanceItems,
+    String? additionalNotes,
     String? serviceType,
     Map<String, Object?>? customerSnapshot,
     Map<String, Object?>? vehicleSnapshot,
@@ -176,6 +263,7 @@ class Booking {
     WorkshopMode? workshopMode,
     TransportMethod? transport,
     DateTime? eta,
+    bool clearEta = false,
     bool? locationConsent,
     double? latitude,
     double? longitude,
@@ -184,6 +272,11 @@ class Booking {
     String? slotId,
     DateTime? locationRecordedAt,
     bool clearWorkshop = false,
+    bool clearSlot = false,
+    String? workshopTimeZone,
+    DateTime? workshopLocalStart,
+    int? towingWaitMinutes,
+    DateTime? towingWaitUntil,
   }) {
     final consent = locationConsent ?? this.locationConsent;
     return Booking(
@@ -194,6 +287,10 @@ class Booking {
       updatedAt: DateTime.now(),
       workshopName: workshopName ?? this.workshopName,
       notes: notes ?? this.notes,
+      selectedMaintenanceItems: Map.unmodifiable(
+        selectedMaintenanceItems ?? this.selectedMaintenanceItems,
+      ),
+      additionalNotes: additionalNotes ?? this.additionalNotes,
       serviceType: serviceType ?? this.serviceType,
       customerSnapshot: Map.unmodifiable(
         customerSnapshot ?? this.customerSnapshot,
@@ -207,20 +304,29 @@ class Booking {
       ),
       status: status ?? this.status,
       emergency: emergency,
+      appointmentId: appointmentId,
+      workshopLatitude: workshopLatitude,
+      workshopLongitude: workshopLongitude,
+      trackingTerminated: trackingTerminated,
+      towingWaitMinutes: towingWaitMinutes ?? this.towingWaitMinutes,
+      towingWaitUntil: towingWaitUntil ?? this.towingWaitUntil,
       workshopMode: workshopMode ?? this.workshopMode,
       transport: transport ?? this.transport,
-      eta: eta ?? this.eta,
+      eta: clearEta ? null : eta ?? this.eta,
       locationConsent: consent,
       latitude: !consent || clearLocation ? null : latitude ?? this.latitude,
       longitude: !consent || clearLocation ? null : longitude ?? this.longitude,
       triggeredByFault: triggeredByFault,
       remoteId: remoteId,
       workshopId: clearWorkshop ? null : workshopId ?? this.workshopId,
-      slotId: clearWorkshop ? null : slotId ?? this.slotId,
+      slotId: clearWorkshop || clearSlot ? null : slotId ?? this.slotId,
       remoteVehicleId: remoteVehicleId,
       revision: revision,
       dispatchRecipientCount: dispatchRecipientCount,
-      locationRecordedAt: locationRecordedAt ?? this.locationRecordedAt,
+      locationRecordedAt: !consent || clearLocation
+          ? null
+          : locationRecordedAt ?? this.locationRecordedAt,
+      locationTransmittedAt: locationTransmittedAt,
       lastSyncedAt: lastSyncedAt,
       remoteStatusText: remoteStatusText,
       submissionPending: submissionPending,
@@ -228,6 +334,12 @@ class Booking {
       emergencyStatus: emergencyStatus,
       bayNumber: bayNumber,
       assignedMechanic: assignedMechanic,
+      workshopTimeZone: clearWorkshop || clearSlot
+          ? null
+          : workshopTimeZone ?? this.workshopTimeZone,
+      workshopLocalStart: clearWorkshop || clearSlot
+          ? null
+          : workshopLocalStart ?? this.workshopLocalStart,
     );
   }
 
@@ -240,6 +352,8 @@ class Booking {
     'workshopName': workshopName,
     'serviceType': serviceType,
     'notes': notes,
+    'selectedMaintenanceItems': selectedMaintenanceItems,
+    'additionalNotes': additionalNotes,
     'customerSnapshot': customerSnapshot,
     'vehicleSnapshot': vehicleSnapshot,
     'dtcCodes': dtcCodes,
@@ -249,6 +363,12 @@ class Booking {
     'workshopMode': workshopMode.name,
     'transport': transport.name,
     'eta': eta?.toUtc().toIso8601String(),
+    'appointmentId': appointmentId,
+    'workshopLatitude': workshopLatitude,
+    'workshopLongitude': workshopLongitude,
+    'trackingTerminated': trackingTerminated,
+    'towingWaitMinutes': towingWaitMinutes,
+    'towingWaitUntil': towingWaitUntil?.toUtc().toIso8601String(),
     'locationConsent': locationConsent,
     'latitude': locationConsent ? latitude : null,
     'longitude': locationConsent ? longitude : null,
@@ -259,7 +379,10 @@ class Booking {
     'remoteVehicleId': remoteVehicleId,
     'revision': revision,
     'dispatchRecipientCount': dispatchRecipientCount,
-    'locationRecordedAt': locationRecordedAt?.toUtc().toIso8601String(),
+    'locationRecordedAt': locationConsent
+        ? locationRecordedAt?.toUtc().toIso8601String()
+        : null,
+    'locationTransmittedAt': locationTransmittedAt?.toUtc().toIso8601String(),
     'lastSyncedAt': lastSyncedAt?.toUtc().toIso8601String(),
     'remoteStatusText': remoteStatusText,
     'submissionPending': submissionPending,
@@ -267,6 +390,8 @@ class Booking {
     'emergencyStatus': emergencyStatus,
     'bayNumber': bayNumber,
     'assignedMechanic': assignedMechanic,
+    'workshopTimeZone': workshopTimeZone,
+    'workshopLocalStart': workshopLocalStart?.toIso8601String(),
   };
   factory Booking.fromJson(Map<String, Object?> json) {
     final consent = json['locationConsent'] == true;
@@ -279,6 +404,10 @@ class Booking {
       workshopName: json['workshopName'] as String,
       serviceType: json['serviceType'] as String? ?? 'Routine maintenance',
       notes: json['notes'] as String? ?? '',
+      selectedMaintenanceItems: Map<String, String>.from(
+        json['selectedMaintenanceItems'] as Map? ?? const {},
+      ),
+      additionalNotes: json['additionalNotes'] as String?,
       customerSnapshot: Map<String, Object?>.from(
         json['customerSnapshot'] as Map,
       ),
@@ -291,6 +420,14 @@ class Booking {
       ),
       status: BookingStatus.values.byName(json['status'] as String),
       emergency: json['emergency'] == true,
+      appointmentId: json['appointmentId'] as String?,
+      workshopLatitude: (json['workshopLatitude'] as num?)?.toDouble(),
+      workshopLongitude: (json['workshopLongitude'] as num?)?.toDouble(),
+      trackingTerminated: json['trackingTerminated'] == true,
+      towingWaitMinutes: (json['towingWaitMinutes'] as num?)?.toInt() ?? 0,
+      towingWaitUntil: DateTime.tryParse(
+        json['towingWaitUntil'] as String? ?? '',
+      ),
       workshopMode: WorkshopMode.values.byName(
         json['workshopMode'] as String? ?? 'selected',
       ),
@@ -314,6 +451,9 @@ class Booking {
       locationRecordedAt: DateTime.tryParse(
         json['locationRecordedAt'] as String? ?? '',
       ),
+      locationTransmittedAt: DateTime.tryParse(
+        json['locationTransmittedAt'] as String? ?? '',
+      ),
       lastSyncedAt: DateTime.tryParse(json['lastSyncedAt'] as String? ?? ''),
       remoteStatusText: json['remoteStatusText'] as String?,
       submissionPending: json['submissionPending'] == true,
@@ -323,6 +463,10 @@ class Booking {
       emergencyStatus: json['emergencyStatus'] as String?,
       bayNumber: json['bayNumber'] as String?,
       assignedMechanic: json['assignedMechanic'] as String?,
+      workshopTimeZone: json['workshopTimeZone'] as String?,
+      workshopLocalStart: DateTime.tryParse(
+        json['workshopLocalStart'] as String? ?? '',
+      ),
     );
   }
 }
@@ -332,6 +476,17 @@ abstract interface class BookingRepository {
   Future<void> save(int ownerId, Booking booking);
   Future<void> cancel(int ownerId, String id);
   Future<void> deleteDraft(int ownerId, String id);
+}
+
+abstract interface class EmergencyJourneyRepository {
+  Future<Booking> updateEmergencyJourney(
+    int ownerId,
+    Booking booking, {
+    DateTime? eta,
+    int? towingWaitMinutes,
+    bool? locationConsent,
+    bool trackingTerminated = false,
+  });
 }
 
 class LocalBookingRepository implements BookingRepository {
@@ -370,16 +525,13 @@ class LocalBookingRepository implements BookingRepository {
     if (!booking.emergency && !booking.scheduledAt.isAfter(DateTime.now())) {
       throw ArgumentError('Choose a future appointment date and time.');
     }
-    if (booking.emergency &&
-        (booking.eta == null || !booking.eta!.isAfter(DateTime.now()))) {
-      throw ArgumentError(
-        'Choose a future estimated arrival time for the emergency draft.',
-      );
-    }
+    // An emergency draft can precede GPS permission or workshop acceptance.
+    // Unknown arrival times stay empty until a route can be calculated.
     if (booking.customerSnapshot.isEmpty || booking.vehicleSnapshot.isEmpty) {
       throw ArgumentError('Customer and vehicle details are required.');
     }
-    if (booking.locationConsent) {
+    if (booking.locationConsent &&
+        (booking.latitude != null || booking.longitude != null)) {
       final lat = booking.latitude;
       final lon = booking.longitude;
       if (lat == null ||
@@ -390,7 +542,8 @@ class LocalBookingRepository implements BookingRepository {
           lon.abs() > 180) {
         throw ArgumentError('Enter a valid GPS location.');
       }
-    } else if (booking.latitude != null || booking.longitude != null) {
+    } else if (!booking.locationConsent &&
+        (booking.latitude != null || booking.longitude != null)) {
       throw ArgumentError('Location sharing requires consent.');
     }
     await store.put(
@@ -444,6 +597,11 @@ class Workshop {
     this.latitude,
     this.longitude,
     this.distanceKm,
+    this.isFavourite = false,
+    this.openingTime = '09:00',
+    this.closingTime = '18:00',
+    this.slotCapacity = 2,
+    this.timeZone = 'Asia/Kuala_Lumpur',
   });
   final String id;
   final String name;
@@ -451,6 +609,11 @@ class Workshop {
   final double? latitude;
   final double? longitude;
   final double? distanceKm;
+  final bool isFavourite;
+  final String openingTime;
+  final String closingTime;
+  final int slotCapacity;
+  final String timeZone;
 }
 
 class WorkshopSlot {
@@ -460,12 +623,65 @@ class WorkshopSlot {
     required this.startsAt,
     required this.endsAt,
     required this.available,
+    this.capacity,
+    this.isPast = false,
+    this.timeZone = 'Asia/Kuala_Lumpur',
+    this.localStartsAt,
+    this.localEndsAt,
+    this.utcOffsetMinutes,
+    this.scheduleDay,
   });
   final String id;
   final String workshopId;
   final DateTime startsAt;
   final DateTime endsAt;
   final int available;
+  final int? capacity;
+  final bool isPast;
+  final String timeZone;
+  final DateTime? localStartsAt;
+  final DateTime? localEndsAt;
+  final int? utcOffsetMinutes;
+  final DateTime? scheduleDay;
+  bool get selectable =>
+      available > 0 && !isPast && startsAt.isAfter(DateTime.now());
+  String get timeZoneLabel {
+    final offset = utcOffsetMinutes;
+    if (offset == null) return timeZone;
+    final minutes = offset.abs();
+    return '$timeZone (UTC${offset < 0 ? '-' : '+'}${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')})';
+  }
+}
+
+/// Workshop calendar dates are separate from device-local instants. An existing
+/// booking may be excluded from counts while the customer reschedules it.
+abstract interface class ServiceSlotRepository {
+  Future<WorkshopSlotDay> serviceSlots(
+    int ownerId,
+    String workshopId, {
+    DateTime? day,
+    DateTime? initialStart,
+    String? bookingId,
+  });
+}
+
+class WorkshopSlotDay {
+  const WorkshopSlotDay({
+    required this.day,
+    required this.timeZone,
+    required this.slots,
+  });
+  final DateTime day;
+  final String timeZone;
+  final List<WorkshopSlot> slots;
+}
+
+/// Availability could not be checked; no booking request was sent or queued.
+class BookingNotSubmittedException implements Exception {
+  const BookingNotSubmittedException(this.message);
+  final String message;
+  @override
+  String toString() => message;
 }
 
 abstract interface class PortalBookingRepository {
@@ -473,8 +689,13 @@ abstract interface class PortalBookingRepository {
     int ownerId, {
     double? latitude,
     double? longitude,
-    double radiusKm = 25,
+    double? radiusKm,
   });
+  Future<void> setWorkshopFavourite(
+    int ownerId,
+    String workshopId,
+    bool favourite,
+  );
   Future<List<WorkshopSlot>> availableSlots(
     int ownerId,
     String workshopId, {

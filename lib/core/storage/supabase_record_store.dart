@@ -6,11 +6,13 @@ import 'package:flutter/foundation.dart';
 
 import '../../features/auth/remote_account_session.dart';
 import '../../features/auth/supabase_account_api.dart';
+import 'local_database.dart';
 import 'record_store.dart';
 
 /// Repositories and the scanner share this store, so background mileage/fault
 /// writes receive exactly the same durable synchronization as form edits.
-class SupabaseRecordStore extends ChangeNotifier implements RecordStore {
+class SupabaseRecordStore extends ChangeNotifier
+    implements RecordStore, AtomicRecordStore {
   SupabaseRecordStore({
     required this.local,
     required this.session,
@@ -26,6 +28,7 @@ class SupabaseRecordStore extends ChangeNotifier implements RecordStore {
     'serviceRecord',
     'telemetry',
     'dtc',
+    'dtcResolution',
   };
   static const _fields = <String, Set<String>>{
     'vehicle': {
@@ -61,6 +64,14 @@ class SupabaseRecordStore extends ChangeNotifier implements RecordStore {
     },
     'telemetry': {'id', 'vehicleId', 'metric', 'value', 'unit', 'timestamp'},
     'dtc': {'id', 'vehicleId', 'codes', 'timestamp'},
+    'dtcResolution': {
+      'id',
+      'vehicleId',
+      'code',
+      'timestamp',
+      'faultTimestamp',
+      'ecuCleared',
+    },
   };
   Future<void> _writes = Future<void>.value();
   Future<void>? _sync;
@@ -204,6 +215,52 @@ class SupabaseRecordStore extends ChangeNotifier implements RecordStore {
   }
 
   @override
+  Future<void> apply(List<RecordChange> changes) async {
+    if (changes.isEmpty) return;
+    // Commit a reset, its history and upload intents together on the device.
+    // Existing per-record receipts retain their normal retry behaviour.
+    if (changes.any((c) => c.cascade || c.data == null)) {
+      throw ArgumentError('Grouped maintenance changes must be record writes.');
+    }
+    final owners = changes.map((c) => c.ownerId).toSet();
+    if (owners.length != 1) throw ArgumentError('Use one account per change.');
+    final owner = owners.single;
+    if (owner == LocalDatabase.guestOwnerId) {
+      await applyRecordChanges(local, changes);
+      return;
+    }
+    await _serial(() async {
+      _owner(owner);
+      final writes = <RecordChange>[];
+      for (final change in changes) {
+        writes.add(change);
+        if (!_kinds.contains(change.kind)) continue;
+        final vehicle = change.vehicleId ?? change.data!['vehicleId'] as String;
+        final mutation = await _mutation(
+          owner,
+          change.kind,
+          change.id,
+          _copy(change.data!),
+          vehicle,
+        );
+        writes.add(
+          RecordChange.put(
+            owner,
+            'syncMutation',
+            mutation['id'] as String,
+            mutation,
+            vehicleId: vehicle,
+          ),
+        );
+      }
+      _owner(owner);
+      await applyRecordChanges(local, writes);
+      pendingCount = (await local.list(owner, 'syncMutation')).length;
+    });
+    _schedule(owner);
+  }
+
+  @override
   Future<List<Map<String, Object?>>> list(
     int ownerId,
     String kind, {
@@ -218,7 +275,7 @@ class SupabaseRecordStore extends ChangeNotifier implements RecordStore {
     Map<String, Object?> data, {
     String? vehicleId,
   }) async {
-    if (!_kinds.contains(kind)) {
+    if (ownerId == LocalDatabase.guestOwnerId || !_kinds.contains(kind)) {
       return local.put(ownerId, kind, id, data, vehicleId: vehicleId);
     }
     await _serial(() async {
@@ -263,8 +320,10 @@ class SupabaseRecordStore extends ChangeNotifier implements RecordStore {
 
   @override
   Future<void> remove(int ownerId, String kind, String id) async {
-    if (!_kinds.contains(kind)) return local.remove(ownerId, kind, id);
     if (kind == 'vehicle') return removeVehicle(ownerId, id);
+    if (ownerId == LocalDatabase.guestOwnerId || !_kinds.contains(kind)) {
+      return local.remove(ownerId, kind, id);
+    }
     await _serial(() async {
       _owner(ownerId);
       final value = await _find(ownerId, kind, id);
@@ -295,6 +354,9 @@ class SupabaseRecordStore extends ChangeNotifier implements RecordStore {
 
   @override
   Future<void> removeVehicle(int ownerId, String vehicleId) async {
+    if (ownerId == LocalDatabase.guestOwnerId) {
+      return local.removeVehicle(ownerId, vehicleId);
+    }
     await _serial(() async {
       _owner(ownerId);
       final mutation = await _mutation(
@@ -516,6 +578,7 @@ class SupabaseRecordStore extends ChangeNotifier implements RecordStore {
             'vehicle' => 0,
             'interval' => 1,
             'serviceRecord' => 2,
+            'dtcResolution' => 4,
             _ => 3,
           };
       pending.sort((a, b) => priority(a).compareTo(priority(b)));
@@ -669,6 +732,11 @@ class SupabaseRecordStore extends ChangeNotifier implements RecordStore {
 
   Future<void> restoreVehicle(int owner, Map<String, Object?> archived) async {
     if (busy) throw StateError('Wait for synchronization to finish.');
+    if (canSync?.call() == false) {
+      throw StateError(
+        'Stop background monitoring before restoring a vehicle.',
+      );
+    }
     if (archived['kind'] != 'vehicle' ||
         archived['deleted'] != true ||
         archived['data'] is! Map ||
@@ -710,6 +778,11 @@ class SupabaseRecordStore extends ChangeNotifier implements RecordStore {
   /// edit against that version; no conflict is resolved by last-write-wins.
   Future<void> resolve(int owner, String key, {required bool useCloud}) async {
     if (busy) throw StateError('Wait for synchronization to finish.');
+    if (canSync?.call() == false) {
+      throw StateError(
+        'Stop background monitoring before resolving cloud changes.',
+      );
+    }
     await _serial(() async {
       _owner(owner);
       final mutation = await _find(owner, 'syncMutation', key);

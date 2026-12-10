@@ -13,6 +13,7 @@ class Checks implements PasswordCheckBackend {
   completed: unknown = {decision:'accepted'};
   authError: BackendFailure | null = null;
   finishError: BackendFailure | null = null;
+  revokeError: BackendFailure | null = null;
   value = signedIn;
   async begin() { this.calls.push('begin'); return this.started; }
   async authenticate() { this.calls.push('authenticate'); if(this.authError)throw this.authError; return this.value; }
@@ -22,7 +23,7 @@ class Checks implements PasswordCheckBackend {
     if(this.finishError)throw this.finishError;
     return this.completed;
   }
-  async revoke(token: string) { assert.equal(token,this.value.access_token);this.calls.push('revoke'); }
+  async revoke(token: string) { assert.equal(token,this.value.access_token);this.calls.push('revoke');if(this.revokeError)throw this.revokeError; }
 }
 const invoke = (backend: Checks) => apiPasswordSignIn(backend,'driver@example.invalid','fixture-password');
 const hasCode = (code: string) => (error: unknown) => error instanceof BackendFailure && error.code===code;
@@ -71,6 +72,19 @@ for(const result of [null,{},[],{decision:'retry'},{decision:'invalid'}]){
 test('approval database failure revokes the tentative session',async()=>{
  const backend=new Checks();backend.finishError=new BackendFailure('account_setup_required',503);
  await assert.rejects(invoke(backend),hasCode('account_setup_required'));assert.equal(backend.calls.at(-1),'revoke');
+});
+for(const code of ['EMAIL_NOT_VERIFIED','account_inactive']){
+ test(code+' never approves or returns the tentative native session',async()=>{
+  const backend=new Checks();backend.completed={decision:code};
+  await assert.rejects(invoke(backend),hasCode(code));
+  assert.deepEqual(backend.calls,['begin','authenticate','finish:valid','revoke']);
+ });
+}
+test('a revocation outage does not turn a definite verification denial into offline fallback',async()=>{
+ const backend=new Checks();backend.completed={decision:'EMAIL_NOT_VERIFIED'};
+ backend.revokeError=new BackendFailure('provider_error',503);
+ await assert.rejects(invoke(backend),hasCode('EMAIL_NOT_VERIFIED'));
+ assert.equal(backend.calls.at(-1),'revoke');
 });
 test('unknown email failures allocate no completion or approved session',async()=>{
  const backend=new Checks();backend.started={decision:'verify',attempt_id:null,user_id:null};backend.authError=new BackendFailure('invalid_credentials',400);

@@ -2,14 +2,22 @@
 
 See [deployment and API instructions](../docs/supabase_accounts.md).
 
+Customer email verification is implemented by the
+[adapted portal migration](migrations/202612010001_customer_email_verification.sql)
+and shared account backend. Use that migration instead of the handoff's portal
+003. Portal routes, SMTP, provider settings and all three Edge Functions require
+a coordinated deployment; this source update has not been deployed.
+
 This directory contains the domain schema and account/booking migrations, Auth
-hooks, recovery OTP template, and the `client-account` and `client-bookings`
+hooks, recovery OTP template, and the `client-account`, `client-bookings` and `client-data`
 Edge Functions. It does not contain project credentials.
 CarCare uses service-only API password-check counters and approved sessions,
 compatible with the current hosted plan. A paid Password Verification Attempt
 hook is not required. Direct native Auth attempts do not update the API counter
 and newly issued native-only sessions do not authorize CarCare routes.
 See [API lockout](../docs/supabase_api_lockout.md) for its scope and verification.
+See the [mobile module mapping](../docs/supabase_module_data.md) for synchronized
+vehicles, maintenance/history, diagnostics, archive restoration and workshop task reads.
 
 With Docker running, start the complete local schema from the repository root:
 

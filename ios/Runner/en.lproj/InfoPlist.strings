@@ -1,0 +1,3 @@
+"NSLocationWhenInUseUsageDescription" = "Use your location to show nearby workshops and, with your consent, share your location for emergency assistance.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Keep your assigned workshop updated during an emergency request while CarCare is minimised or your device is locked.";
+"NSBluetoothAlwaysUsageDescription" = "Connect to your vehicle's Bluetooth scanner to read diagnostic information.";

@@ -139,7 +139,7 @@ class CarCareQwenPlugin(context: Context, messenger: BinaryMessenger) :
                 val rawLimit = call.argument<Any>("maxTokens") ?: 128
                 val limit = if (rawLimit is Int || rawLimit is Long) (rawLimit as Number).toLong() else 0L
                 if (prompt.isNullOrBlank() || prompt.length > 16384 ||
-                    requestId == null || !REQUEST_ID.matches(requestId) || limit !in 1L..128L
+                    requestId == null || !REQUEST_ID.matches(requestId) || limit !in 1L..512L
                 ) {
                     result.error("invalid_request", "A bounded prompt, request ID and token limit are required", null)
                 } else if (handle == 0L) {
@@ -372,12 +372,12 @@ class CarCareQwenPlugin(context: Context, messenger: BinaryMessenger) :
     private external fun nativeDestroy(handle: Long)
 
     companion object {
-        const val MODEL_ID = "carcare-rpm-q4-v1"
+        const val MODEL_ID = "carcare-vehicle-chat-q4-v1"
         private const val IMPORT_REQUEST = 4813
-        private const val MODEL_ASSET = "assets/ai/carcare-rpm-q4_k_m.gguf"
+        private const val MODEL_ASSET = "assets/ai/carcare-vehicle-chat-q4_k_m.gguf"
         private const val MANIFEST_ASSET = "assets/ai/model_manifest.json"
         private const val MODEL_BYTES = 397807520L
-        private const val MODEL_SHA = "b000353794020935c052d3df7bd823e7a2d0f9fe2e1676fca0a54be6fb2cc1f6"
+        private const val MODEL_SHA = "d1018fe187c56f661b765b36b483dccfa438215970985d5821d7d5702eb3fc0d"
         private val REQUEST_ID = Regex("[A-Za-z0-9_-]{1,64}")
     }
 }

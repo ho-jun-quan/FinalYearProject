@@ -1,3 +1,4 @@
+import 'package:carcare_mobileapp/l10n/locale_controller.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -37,12 +38,10 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     try {
       final id = await _selectionStore.read();
       if (!mounted) return;
-      for (final option in VehicleProtocolCatalog.allOptions) {
-        if (option.id == id) {
-          await controller.selectProtocolOption(option, reconnect: false);
-          break;
-        }
-      }
+      await controller.selectProtocolOption(
+        VehicleProtocolCatalog.selectionForId(id),
+        reconnect: false,
+      );
     } catch (_) {
       if (mounted) {
         _selectionStoreError = 'Could not restore the saved profile.';
@@ -121,9 +120,8 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
     final option = await Navigator.of(context).push<VehicleProtocolOption>(
       MaterialPageRoute(
         builder: (_) => VehicleProtocolSelector(
-          options: VehicleProtocolCatalog.allOptions,
+          options: VehicleProtocolCatalog.values,
           selectedId: controller.selectedProtocolOption?.id,
-          showAllObdProtocols: true,
         ),
       ),
     );
@@ -163,7 +161,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
               'SC02-M04 • Classic SPP',
               style: TextStyle(fontWeight: FontWeight.bold),
             ),
-            const Text(
+            const LocalizedText(
               'Use while parked with ignition ON. Close other OBD apps before connecting.',
             ),
             const SizedBox(height: 12),
@@ -176,7 +174,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
                     ListTile(
                       key: const ValueKey('obd-protocol-selector'),
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('OBD2 connection profile'),
+                      title: const LocalizedText('OBD2 connection profile'),
                       subtitle: Text(
                         c.selectedProtocolOption == null
                             ? c.selectedProfile.label
@@ -194,7 +192,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
                     if (c.selectedProtocolOption != null)
                       Text(c.selectedProtocolOption!.availability),
                     if (!c.canSelectProfile)
-                      const Text('Disconnect before changing the profile.'),
+                      const LocalizedText('Disconnect before changing the profile.'),
                     const SizedBox(height: 12),
                     Text(
                       c.selected?.name ?? 'No scanner selected',
@@ -219,7 +217,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
                     if (c.bluetoothConnected &&
                         !c.ecuVerified &&
                         c.ecuEvidenceObserved)
-                      const Text(
+                      const LocalizedText(
                         'A matching ECU reply was observed earlier in this attempt; latest communication failed.',
                       ),
                     Text('${evidencePrefix}Vehicle protocol: ${c.protocol}'),
@@ -232,7 +230,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
                         'Adapter voltage: ${c.adapterVoltage} (does not verify ignition or ECU wiring)',
                       ),
                     if (c.metadataErrors.isNotEmpty)
-                      const Text(
+                      const LocalizedText(
                         'Some optional adapter metadata is unavailable; see transcript.',
                       ),
                     const SizedBox(height: 8),
@@ -259,7 +257,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
                                   !c.canConnectProfile
                               ? null
                               : () => c.connect(c.selected!),
-                          child: const Text('Reconnect'),
+                          child: const LocalizedText('Reconnect'),
                         ),
                         OutlinedButton(
                           onPressed:
@@ -320,7 +318,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
                           ? c.runEcuDiagnostics
                           : null,
                       icon: const Icon(Icons.troubleshoot),
-                      label: const Text('Run ECU diagnostics'),
+                      label: const LocalizedText('Run ECU diagnostics'),
                     ),
                   ],
                 ),
@@ -344,13 +342,13 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
                           Text(
                             'Elapsed: ${(failure.elapsed!.inMicroseconds / 1000000).toStringAsFixed(2)} s',
                           ),
-                        const Text(
+                        const LocalizedText(
                           'Full reply is retained in the diagnostic transcript.',
                         ),
                       ],
                       TextButton(
                         onPressed: c.settings,
-                        child: const Text('App permission settings'),
+                        child: const LocalizedText('App permission settings'),
                       ),
                     ],
                   ),
@@ -371,7 +369,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
                     isThreeLine: true,
                     trailing: IconButton(
                       icon: const Icon(Icons.link),
-                      tooltip: 'Connect',
+                      tooltip: CarCareLocale.text('Connect'),
                       onPressed:
                           _restoringProfile || c.busy || !c.canConnectProfile
                           ? null
@@ -391,7 +389,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
               c.speed,
             ),
             if (c.isEms700) ...[
-              const Text(
+              const LocalizedText(
                 'Fuel level is not defined by the recovered EMS700 profile.',
               ),
               ExpansionTile(
@@ -432,7 +430,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
                       onPressed: c.ready && c.dtcAvailable && !c.busy
                           ? c.retrieveDtcs
                           : null,
-                      child: const Text('Retrieve DTCs'),
+                      child: const LocalizedText('Retrieve DTCs'),
                     ),
                     Text(
                       c.isEms700
@@ -476,7 +474,7 @@ class _DashboardState extends State<Dashboard> with WidgetsBindingObserver {
                   ? null
                   : _copyTranscript,
               icon: const Icon(Icons.copy),
-              label: const Text('Copy diagnostic transcript'),
+              label: const LocalizedText('Copy diagnostic transcript'),
             ),
             ExpansionTile(
               title: Text('Full transcript (${c.records.length} commands)'),

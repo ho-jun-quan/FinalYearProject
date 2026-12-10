@@ -51,7 +51,11 @@ void main() {
   test('matching email never claims legacy ownership', () async {
     final legacyId = await addLegacyOwner('owner@example.com');
     final db = await database.database;
-    final originalLegacy = (await db.query('users')).single;
+    final originalLegacy = (await db.query(
+      'users',
+      where: 'id != ?',
+      whereArgs: [LocalDatabase.guestOwnerId],
+    )).single;
     await records.put(legacyId, 'vehicle', 'car', {'model': 'Legacy car'});
 
     final remote = await save();
@@ -148,7 +152,14 @@ void main() {
 
     expect(accounts.map((account) => account.id).toSet(), hasLength(1));
     final db = await database.database;
-    expect(await db.query('users'), hasLength(1));
+    expect(
+      await db.query(
+        'users',
+        where: 'id != ?',
+        whereArgs: [LocalDatabase.guestOwnerId],
+      ),
+      hasLength(1),
+    );
     expect(await db.query('remote_identities'), hasLength(1));
   });
 
@@ -240,7 +251,14 @@ void main() {
     await expectLater(cache.find(issuer, ''), throwsArgumentError);
     await expectLater(cache.delete('', subject), throwsArgumentError);
     await expectLater(cache.delete(issuer, ' '), throwsArgumentError);
-    expect(await (await database.database).query('users'), isEmpty);
+    expect(
+      await (await database.database).query(
+        'users',
+        where: 'id != ?',
+        whereArgs: [LocalDatabase.guestOwnerId],
+      ),
+      isEmpty,
+    );
   });
 
   test('v2 upgrade preserves legacy accounts and records', () async {
@@ -320,7 +338,15 @@ void main() {
     try {
       final db = await upgraded.database;
       expect(await db.getVersion(), LocalDatabase.schemaVersion);
-      expect(await db.query('users', orderBy: 'id'), originalUsers);
+      expect(
+        await db.query(
+          'users',
+          where: 'id != ?',
+          whereArgs: [LocalDatabase.guestOwnerId],
+          orderBy: 'id',
+        ),
+        originalUsers,
+      );
       expect(await db.query('records', orderBy: 'owner_id'), originalRecords);
       expect(await db.query('sessions', orderBy: 'owner_id'), originalSessions);
       expect(await db.query('remote_identities'), isEmpty);

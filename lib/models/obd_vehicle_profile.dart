@@ -200,11 +200,12 @@ class OBDProfileConfig {
           'ATDPN',
           'ATRV',
           'ATDP',
+          '14FF00',
         })
       : Set.unmodifiable({
           'ATZ', 'ATI', 'ATE0', 'ATL0', 'ATS1', 'ATH0', 'ATH1', 'ATM0',
           'ATPC', 'ATRV', 'ATDP', 'ATCAF1', 'ATAL', 'ATDPN',
-          '0100', '0120', '010C', '010D', '012F', '03',
+          '0100', '0120', '010C', '010D', '012F', '03', '04', '07', '0A',
           ...setupCommands,
           if (profile == VehicleProfile.toyotaKwp5Baud) 'ATD',
           if (usesTesterPresent) '3E00',

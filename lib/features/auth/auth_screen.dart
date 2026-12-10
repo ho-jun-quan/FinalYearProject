@@ -1,4 +1,7 @@
+import 'package:carcare_mobileapp/l10n/locale_controller.dart';
+
 import 'package:flutter/material.dart';
+import '../../l10n/localized_errors.dart';
 
 import '../../app/app_controller.dart';
 import 'auth_repository.dart';
@@ -44,32 +47,28 @@ class _AuthScreenState extends State<AuthScreen> {
       _status = null;
     });
     try {
-      if (_registration) {
-        await widget.app.auth.register(
-          name: _name.text,
-          email: _email.text,
-          password: _password.text,
-        );
-        if (!mounted) return;
-        setState(() {
-          _registration = false;
-          _password.clear();
-          _confirm.clear();
-          _status = _remote ? 'Account created. Sign in to continue.' : 'Account created on this device. Sign in to continue. No verification email was sent.';
-        });
-      } else {
-        await widget.app.auth.login(
-          _email.text,
-          _password.text,
-          rememberMe: _remember,
-        );
-        await widget.app.signedIn();
+      final app = widget.app;
+      final auth = app.auth;
+      final registration = _registration;
+      final email = _email.text;
+      final password = _password.text;
+      if (registration) {
+        await auth.register(name: _name.text, email: email, password: password);
       }
+      // Cloud registration includes a session; local registration only saves the account.
+      if (!registration || auth.currentUser == null) {
+        await auth.login(
+          email,
+          password,
+          rememberMe: !registration && _remember,
+        );
+      }
+      await app.signedIn();
     } catch (error) {
       if (mounted) {
         setState(() {
           _error = error is AuthException
-              ? error.message
+              ? localizedError(error)
               : 'Unable to complete sign-in. Please try again.';
         });
       }
@@ -119,14 +118,14 @@ class _AuthScreenState extends State<AuthScreen> {
   Future<void> _recoveryInformation() => showDialog<void>(
     context: context,
     builder: (context) => AlertDialog(
-      title: const Text('Password recovery unavailable'),
-      content: const Text(
+      title: const LocalizedText('Password recovery unavailable'),
+      content: const LocalizedText(
         'This app uses accounts stored on this device. Email verification and password recovery are unavailable until a real email service is connected. No recovery email can be sent. If you know your password, change it from your profile.',
       ),
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Understood'),
+          child: const LocalizedText('Understood'),
         ),
       ],
     ),
@@ -134,8 +133,10 @@ class _AuthScreenState extends State<AuthScreen> {
 
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
     final theme = Theme.of(context);
     return Scaffold(
+      appBar: AppBar(title: const LocalizedText('Account')),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -188,12 +189,12 @@ class _AuthScreenState extends State<AuthScreen> {
                         TextFormField(
                           controller: _name,
                           enabled: !_busy,
-                          decoration: const InputDecoration(
-                            labelText: 'Full name',
+                          decoration: InputDecoration(
+                            labelText: CarCareLocale.text('Full name'),
                             border: OutlineInputBorder(),
                             prefixIcon: Icon(Icons.person_outline),
                           ),
-                          validator: AuthValidation.name,
+                          validator: localizedValidator(AuthValidation.name),
                           autofillHints: const [AutofillHints.name],
                           textInputAction: TextInputAction.next,
                         ),
@@ -202,8 +203,8 @@ class _AuthScreenState extends State<AuthScreen> {
                       TextFormField(
                         controller: _email,
                         enabled: !_busy,
-                        decoration: const InputDecoration(
-                          labelText: 'Email address',
+                        decoration: InputDecoration(
+                          labelText: CarCareLocale.text('Email address'),
                           border: OutlineInputBorder(),
                           prefixIcon: Icon(Icons.email_outlined),
                         ),
@@ -211,7 +212,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         autocorrect: false,
                         autofillHints: const [AutofillHints.email],
                         textInputAction: TextInputAction.next,
-                        validator: AuthValidation.email,
+                        validator: localizedValidator(AuthValidation.email),
                       ),
                       const SizedBox(height: 16),
                       TextFormField(
@@ -219,7 +220,7 @@ class _AuthScreenState extends State<AuthScreen> {
                         enabled: !_busy,
                         obscureText: _obscure,
                         decoration: InputDecoration(
-                          labelText: 'Password',
+                          labelText: CarCareLocale.text('Password'),
                           border: const OutlineInputBorder(),
                           prefixIcon: const Icon(Icons.lock_outline),
                           errorMaxLines: 3,
@@ -253,7 +254,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           if (!_registration) _submit();
                         },
                         validator: _registration
-                            ? AuthValidation.password
+                              ? localizedValidator(AuthValidation.password)
                             : (value) => value == null || value.isEmpty
                                   ? 'Enter your password.'
                                   : null,
@@ -264,8 +265,8 @@ class _AuthScreenState extends State<AuthScreen> {
                           controller: _confirm,
                           enabled: !_busy,
                           obscureText: _obscure,
-                          decoration: const InputDecoration(
-                            labelText: 'Confirm password',
+                          decoration: InputDecoration(
+                            labelText: CarCareLocale.text('Confirm password'),
                             border: OutlineInputBorder(),
                             prefixIcon: Icon(Icons.lock_outline),
                           ),
@@ -277,11 +278,11 @@ class _AuthScreenState extends State<AuthScreen> {
                               value != _password.text ||
                                   value == null ||
                                   value.isEmpty
-                              ? 'Passwords must match.'
+                              ? CarCareLocale.text('Passwords must match.')
                               : null,
                         ),
                         const SizedBox(height: 12),
-                        const Text(
+                        const LocalizedText(
                           'Use at least 8 characters, including uppercase and lowercase letters, a number and a symbol.',
                         ),
                       ] else ...[
@@ -289,8 +290,8 @@ class _AuthScreenState extends State<AuthScreen> {
                           value: _remember,
                           contentPadding: EdgeInsets.zero,
                           controlAffinity: ListTileControlAffinity.leading,
-                          title: const Text('Remember me'),
-                          subtitle: const Text(
+                          title: const LocalizedText('Remember me'),
+                          subtitle: const LocalizedText(
                             'Keep me signed in on this device for up to 30 days.',
                           ),
                           onChanged: _busy
@@ -303,7 +304,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           alignment: Alignment.centerRight,
                           child: TextButton(
                             onPressed: _busy ? null : _recoverPassword,
-                            child: const Text('Forgot password?'),
+                            child: const LocalizedText('Forgot password?'),
                           ),
                         ),
                       ],
@@ -334,13 +335,6 @@ class _AuthScreenState extends State<AuthScreen> {
                               : 'New to CarCare? Create an account',
                         ),
                       ),
-                      const SizedBox(height: 20),
-                      _AuthNotice(
-                        message: _remote
-                            ? 'Account sign-in and recovery require an internet connection. Select Remember me when signing in to reopen your saved account offline for up to 30 days if the internet or account service is unavailable. Vehicle records and booking drafts remain available on this device; sending bookings requires a connection.'
-                            : 'Local accounts work online and offline. Email verification and recovery are not available. Your local bookings are not automatically sent to workshops.',
-                        error: false,
-                      ),
                     ],
                   ),
                 ),
@@ -359,6 +353,7 @@ class _AuthNotice extends StatelessWidget {
   final bool error;
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
     final colors = Theme.of(context).colorScheme;
     return Semantics(
       liveRegion: true,
@@ -368,7 +363,7 @@ class _AuthNotice extends StatelessWidget {
           color: error ? colors.errorContainer : colors.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(12),
         ),
-        child: Text(
+        child: LocalizedText(
           message,
           style: TextStyle(
             color: error ? colors.onErrorContainer : colors.onSurfaceVariant,

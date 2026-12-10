@@ -29,7 +29,7 @@ service records, booking drafts or settings after sign-in. See
   connectivity, device-local notifications and reusable state/form widgets.
 - `lib/features/auth`: account repository, validation, secure token abstraction,
   Supabase login/registration/profile, recovery, current-password change and
-  password-confirmed remote deletion followed by scoped local erasure. The
+  session-authorized remote deletion followed by scoped local erasure. The
   original local repository remains available for explicit test/development use.
 - Other feature directories hold typed vehicles, maintenance/service history,
   telemetry/DTCs, AI contract, bookings/emergency drafts and persisted settings.

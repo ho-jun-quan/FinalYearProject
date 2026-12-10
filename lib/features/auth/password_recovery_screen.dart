@@ -1,4 +1,6 @@
+import 'package:carcare_mobileapp/l10n/locale_controller.dart';
 import 'package:flutter/material.dart';
+import '../../l10n/localized_errors.dart';
 
 import 'auth_repository.dart';
 
@@ -67,7 +69,7 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
       if (mounted) {
         setState(() {
           _error = error is AuthException
-              ? error.message
+              ? localizedError(error)
               : 'Unable to request a recovery code. Please try again.';
         });
       }
@@ -127,7 +129,7 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
           color: error ? colors.errorContainer : colors.surfaceContainerHighest,
           borderRadius: BorderRadius.circular(12),
         ),
-        child: Text(
+        child: LocalizedText(
           message,
           style: TextStyle(
             color: error ? colors.onErrorContainer : colors.onSurfaceVariant,
@@ -141,7 +143,7 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
   Widget build(BuildContext context) => PopScope(
     canPop: !_busy,
     child: Scaffold(
-      appBar: AppBar(title: const Text('Reset password')),
+      appBar: AppBar(title: const LocalizedText('Reset password')),
       body: SafeArea(
         child: Align(
           alignment: Alignment.topCenter,
@@ -181,8 +183,8 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
                           key: const ValueKey('recovery-email'),
                           controller: _email,
                           enabled: !_busy,
-                          decoration: const InputDecoration(
-                            labelText: 'Email address',
+                          decoration: InputDecoration(
+                            labelText: CarCareLocale.text('Email address'),
                             border: OutlineInputBorder(),
                             prefixIcon: Icon(Icons.email_outlined),
                           ),
@@ -190,7 +192,7 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
                           autofillHints: const [AutofillHints.email],
                           autocorrect: false,
                           textInputAction: TextInputAction.done,
-                          validator: AuthValidation.email,
+                          validator: localizedValidator(AuthValidation.email),
                           onFieldSubmitted: (_) => _sendCode(),
                         ),
                       )
@@ -204,8 +206,8 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
                               key: const ValueKey('recovery-code'),
                               controller: _token,
                               enabled: !_busy,
-                              decoration: const InputDecoration(
-                                labelText: 'Recovery code',
+                              decoration: InputDecoration(
+                                labelText: CarCareLocale.text('Recovery code'),
                                 border: OutlineInputBorder(),
                               ),
                               keyboardType: TextInputType.number,
@@ -224,7 +226,7 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
                               enabled: !_busy,
                               obscureText: _obscure,
                               decoration: InputDecoration(
-                                labelText: 'New password',
+                                labelText: CarCareLocale.text('New password'),
                                 border: const OutlineInputBorder(),
                                 errorMaxLines: 3,
                                 suffixIcon: IconButton(
@@ -247,7 +249,7 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
                               autocorrect: false,
                               enableSuggestions: false,
                               textInputAction: TextInputAction.next,
-                              validator: AuthValidation.password,
+                              validator: localizedValidator(AuthValidation.password),
                             ),
                             const SizedBox(height: 16),
                             TextFormField(
@@ -255,8 +257,8 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
                               controller: _confirmation,
                               enabled: !_busy,
                               obscureText: _obscure,
-                              decoration: const InputDecoration(
-                                labelText: 'Confirm new password',
+                              decoration: InputDecoration(
+                                labelText: CarCareLocale.text('Confirm new password'),
                                 border: OutlineInputBorder(),
                               ),
                               autofillHints: const [AutofillHints.newPassword],
@@ -268,7 +270,7 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
                                   value == null ||
                                       value.isEmpty ||
                                       value != _password.text
-                                  ? 'Passwords must match.'
+                                  ? CarCareLocale.text('Passwords must match.')
                                   : null,
                             ),
                           ],
@@ -289,11 +291,11 @@ class _PasswordRecoveryScreenState extends State<PasswordRecoveryScreen> {
                       const SizedBox(height: 8),
                       TextButton(
                         onPressed: _busy ? null : _sendCode,
-                        child: const Text('Send another code'),
+                        child: const LocalizedText('Send another code'),
                       ),
                       TextButton(
                         onPressed: _busy ? null : _changeEmail,
-                        child: const Text('Use a different email'),
+                        child: const LocalizedText('Use a different email'),
                       ),
                     ],
                   ],

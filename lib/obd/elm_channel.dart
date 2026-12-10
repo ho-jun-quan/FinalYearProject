@@ -71,6 +71,9 @@ class ElmChannel {
     '010D',
     '012F',
     '03',
+    '07',
+    '0A',
+    '04',
   };
   late final StreamSubscription<Uint8List> _subscription;
   late final StreamSubscription<bool> _connection;
@@ -119,7 +122,7 @@ class ElmChannel {
         !RegExp(r'^[A-Z0-9]+$').hasMatch(command)) {
       return Future.error(
         ObdFailure(
-          'Command is outside the read-only debug allowlist.',
+          'Command is outside the reviewed diagnostic allowlist.',
           reason: ObdFailureReason.commandRejected,
           stage: stage,
           command: command,

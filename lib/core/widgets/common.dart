@@ -1,4 +1,7 @@
+import 'package:carcare_mobileapp/l10n/locale_controller.dart';
 import 'package:flutter/material.dart';
+
+import '../../l10n/localized_errors.dart';
 
 class ContentList extends StatelessWidget {
   const ContentList({super.key, required this.children, this.maxWidth = 720});
@@ -33,7 +36,7 @@ class MessageCard extends StatelessWidget {
         children: [
           Icon(icon, color: Theme.of(context).colorScheme.primary),
           const SizedBox(height: 8),
-          Text(message),
+          LocalizedText(message),
           if (action != null)
             Padding(padding: const EdgeInsets.only(top: 12), child: action!),
         ],
@@ -48,13 +51,12 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 16),
-    child: Text(text, style: Theme.of(context).textTheme.titleLarge),
+    child: LocalizedText(text, style: Theme.of(context).textTheme.titleLarge),
   );
 }
 
 String dateText(DateTime value) {
-  final local = value.toLocal();
-  return '${local.year}-${local.month.toString().padLeft(2, '0')}-${local.day.toString().padLeft(2, '0')} ${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
+  return CarCareLocale.date(value);
 }
 
 Future<bool> confirmAction(
@@ -65,16 +67,16 @@ Future<bool> confirmAction(
     await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text(title),
-        content: Text(message),
+        title: LocalizedText(title),
+        content: LocalizedText(message),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancel'),
+            child: const LocalizedText('Cancel'),
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Confirm'),
+            child: const LocalizedText('Confirm'),
           ),
         ],
       ),
@@ -83,13 +85,8 @@ Future<bool> confirmAction(
 
 void showError(BuildContext context, Object error) {
   if (context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          error.toString().replaceFirst('Invalid argument(s): ', ''),
-        ),
-      ),
-    );
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(localizedError(error))));
   }
 }
 
@@ -122,29 +119,37 @@ class FormFieldInput extends StatelessWidget {
   final int lines;
   final ValueChanged<String>? onChanged;
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 16),
-    child: TextFormField(
-      controller: controller,
-      onChanged: onChanged,
-      decoration: InputDecoration(
-        labelText: label,
-        border: const OutlineInputBorder(),
+  Widget build(BuildContext context) {
+    Localizations.localeOf(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: TextFormField(
+        controller: controller,
+        onChanged: onChanged,
+        decoration: InputDecoration(
+          labelText: CarCareLocale.text(label),
+          border: const OutlineInputBorder(),
+        ),
+        validator: validator == null
+            ? null
+            : (value) {
+                final result = validator!(value);
+                return result == null ? null : CarCareLocale.text(result);
+              },
+        obscureText: secret,
+        autocorrect: !secret,
+        enableSuggestions: !secret,
+        keyboardType: number
+            ? TextInputType.number
+            : secret
+            ? TextInputType.visiblePassword
+            : label.contains('Email')
+            ? TextInputType.emailAddress
+            : TextInputType.text,
+        maxLines: lines,
       ),
-      validator: validator,
-      obscureText: secret,
-      autocorrect: !secret,
-      enableSuggestions: !secret,
-      keyboardType: number
-          ? TextInputType.number
-          : secret
-          ? TextInputType.visiblePassword
-          : label.contains('Email')
-          ? TextInputType.emailAddress
-          : TextInputType.text,
-      maxLines: lines,
-    ),
-  );
+    );
+  }
 }
 
 class AsyncAction extends StatefulWidget {
@@ -186,7 +191,7 @@ class _AsyncActionState extends State<AsyncAction> {
               child: CircularProgressIndicator(strokeWidth: 2),
             )
           : Icon(widget.icon ?? Icons.check),
-      label: Text(widget.label),
+      label: LocalizedText(widget.label),
     ),
   );
 }

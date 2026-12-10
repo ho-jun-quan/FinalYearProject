@@ -1,5 +1,8 @@
 # Offline recorded RPM explanations
 
+> **Current model:** See the [3 December vehicle-chat update](vehicle_chat_model_update.md).
+> RPM-only model details below describe the previous integration.
+
 The app now exposes an AI Health Summary and vehicle-scoped chat around this
 limited model. See [Task 3 integration and current validation](./task3_health_integration.md)
 for the new runtime, installation, persistence and hardware acceptance status.

@@ -1,0 +1,77 @@
+A recorded RPM explanation has limited scope. Known faults and critical warnings use fixed guidance instead. Ask a qualified mechanic to assess a suspected fault.
+A severe recorded fault triggered this workflow. Review the vehicle condition 
+AI explanation of RPM
+Add and select a vehicle in Settings before creating a request.
+Add and select a vehicle in Settings first.
+Add and select a vehicle to configure service intervals.
+Add or select a vehicle to view its health summary.
+Add your first vehicle to start monitoring and planning maintenance.
+Archived vehicles
+Attached diagnostic snapshot
+Clear search
+Configure maintenance item
+Confirmation is pending. Retrying sends the same saved request, not a new appointment.
+Connect / Reconnect
+Connect to Supabase to load archived vehicles.
+DTC explanations
+DTCs and live vehicle readings are automatically shared with the workshop.
+Diagnostic trouble codes
+Discover scanners
+Enter the dashboard odometer to correct an estimate upwards or downwards. Future measured distance is added to the corrected reading.
+Enter the odometer shown on your dashboard. This replaces the app reading, including fractional distance, and recalculates mileage remaining for every maintenance item. Service history stays unchanged.
+Favourite Workshops
+For immediate danger, contact emergency services or roadside assistance. A request does not guarantee that assistance is on its way.
+For urgent danger, use your local emergency number or contact roadside assistance directly. 
+Generic Auto Detect
+Maintenance items (optional)
+Maintenance recommendations
+Model status
+Monitoring
+Navigate to workshop
+Nearby workshop discovery, availability and broadcast require a connected portal. 
+No DTCs reported by this successful scan. This is not a guarantee of mechanical health.
+No alerts yet. Service reminders and reported vehicle faults will appear here.
+No changes waiting to upload.
+No completed services have been recorded.
+No intervals configured. Add engine oil, ATF oil, power steering fluid or inspections using your manufacturer’s recommended schedule.
+No maintenance items configured for this vehicle.
+No past or cancelled records.
+No registered workshops match your search.
+No stored ECU scan. Connect the saved scanner to read real fault data.
+No successful telemetry saved. Unsupported values are not recorded.
+No upcoming local drafts.
+No vehicles yet. Add a vehicle to start tracking its service history.
+No workshops with valid map locations match your filters. 
+Observed issues
+Odometer estimates add distance from ECU speed while monitoring. Correct the reading from your dashboard whenever needed. Unmonitored travel is not counted.
+Offline explanations are not enabled in this setup. Your stored facts remain available.
+Past drafts & history
+Proton Campro EMS700
+Proton EMS700 ECU
+Read current fault codes
+Real ECU readings
+Recorded customer & vehicle
+Recorded readings
+Refresh alerts
+Refresh arrival estimate
+Refresh saved readings
+Refresh workshop status
+Registered Workshops
+Request
+Retry pending request
+Save odometer correction
+Saved telemetry
+Select a date to see available timeslots.
+Stored readings describe when they were recorded. They cannot establish the vehicle’s current health or permission to drive.
+This explains one stored engine-speed reading as a hypothetical snapshot. Its original timestamp is shown below. It does not describe the vehicle now; other recorded facts remain separate.
+This workshop has no complete one-hour timeslots on this date. Choose another date or workshop.
+Toyota Corolla (2005)
+Toyota ISO 14230-4 KWP (5 baud init, 10.4 kbaud)
+Upcoming
+Use cloud record
+Use saved device changes
+Use the manufacturer’s recommended schedule. Zero disables that threshold; at least one mileage or time threshold must be positive.
+Vehicle chat
+When an ECU odometer is unavailable, CarCare estimates distance from fresh ECU speed readings while monitoring. Travel during a disconnection is not counted. Correct the estimate from your dashboard as needed.
+Workshop service progress
+Your current location

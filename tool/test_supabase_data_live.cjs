@@ -80,8 +80,8 @@ async function run(config) {
   check(restored.remoteId===vehicleId&&!restored.deleted&&restored.data.mileage===12500,'Restore lost identity or native mileage');
   check((await snapshot()).records.some(r=>r.kind==='serviceRecord'&&r.data.notes===service.data.notes),'Restore lost service history');
   log('Archived vehicle restores its plate, original identity and maintenance history');
-  auth.success(await account('delete_account',{password},token),200,'Account deletion with vehicle data');
-  log('Archive and password-confirmed account deletion with linked data');
+  auth.success(await account('delete_account',{},token),200,'Account deletion with vehicle data');
+  log('Archive and session-authorized account deletion with linked data');
  } catch(error) { failed=error; }
  finally {
   try {

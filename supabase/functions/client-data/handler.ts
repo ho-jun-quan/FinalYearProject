@@ -30,6 +30,7 @@ const fields: Record<string, string[]> = {
   serviceRecord: ['id', 'vehicleId', 'intervalId', 'name', 'mileage', 'performedAt', 'notes', 'remarks'],
   telemetry: ['id', 'vehicleId', 'metric', 'value', 'unit', 'timestamp'],
   dtc: ['id', 'vehicleId', 'codes', 'timestamp'],
+  dtcResolution: ['id', 'vehicleId', 'code', 'timestamp', 'faultTimestamp', 'ecuCleared'],
 };
 function validateRecord(raw: unknown): Record<string, unknown> {
   const r = object(raw);
@@ -53,6 +54,9 @@ function validateRecord(raw: unknown): Record<string, unknown> {
     check(string(b.notes, 4000, true) && string(b.remarks, 4000, true));
   } else if (r.kind === 'telemetry') {
     check(string(b.metric, 80) && typeof b.value === 'number' && Number.isFinite(b.value) && string(b.unit, 40, true) && date(b.timestamp));
+  } else if (r.kind === 'dtcResolution') {
+    check(typeof b.code === 'string' && /^[PCBU][0-3][0-9A-F]{3}$/.test(b.code));
+    check(date(b.timestamp) && date(b.faultTimestamp) && typeof b.ecuCleared === 'boolean');
   } else {
     check(Array.isArray(b.codes) && b.codes.length <= 64 && b.codes.every(c => typeof c === 'string' && /^[PCBU][0-3][0-9A-F]{3}$/.test(c)) && date(b.timestamp));
   }

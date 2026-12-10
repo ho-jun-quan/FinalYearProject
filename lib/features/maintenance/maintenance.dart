@@ -74,11 +74,17 @@ class MaintenanceInterval {
     final kmProgress = kmInterval > 0 ? elapsedKm / kmInterval : 0.0;
     final dayProgress = daysInterval > 0 ? elapsedDays / daysInterval : 0.0;
     final raw = math.max(kmProgress, dayProgress);
+    final remainingKm = kmInterval > 0
+        ? math.max(0, kmInterval - elapsedKm)
+        : 0;
     return IntervalStatus(
       progress: raw.clamp(0.0, 1.0).toDouble(),
       due: raw >= 1,
-      dueSoon: raw >= .9 && raw < 1,
-      remainingKm: kmInterval > 0 ? math.max(0, kmInterval - elapsedKm) : 0,
+      // Warn at whichever is reached first: 5% of an enabled interval
+      // remaining (distance or time), or 200 km before the mileage threshold.
+      dueSoon:
+          raw < 1 && (raw >= .95 || (kmInterval > 0 && remainingKm <= 200)),
+      remainingKm: remainingKm,
       remainingDays: daysInterval > 0
           ? math.max(0, daysInterval - elapsedDays)
           : 0,
@@ -177,6 +183,8 @@ abstract interface class MaintenanceRepository {
     required int mileage,
     DateTime? at,
     String notes = '',
+    int? kmInterval,
+    int? daysInterval,
   });
   Future<List<ServiceRecord>> history(int ownerId, String vehicleId);
 }
@@ -202,8 +210,7 @@ class LocalMaintenanceRepository implements MaintenanceRepository {
     )).map(MaintenanceInterval.fromJson).toList();
   }
 
-  @override
-  Future<void> save(int ownerId, MaintenanceInterval interval) async {
+  Future<void> _validate(int ownerId, MaintenanceInterval interval) async {
     await _checkVehicle(ownerId, interval.vehicleId);
     if (interval.name.trim().isEmpty ||
         interval.kmInterval < 0 ||
@@ -226,6 +233,20 @@ class LocalMaintenanceRepository implements MaintenanceRepository {
         'Last service mileage cannot exceed the current odometer.',
       );
     }
+    if (interval.kmInterval > 2147483647 ||
+        interval.daysInterval > 2147483647 ||
+        interval.kmInterval + interval.daysInterval > 2147483647 ||
+        interval.name.trim().length > 160 ||
+        interval.remarks.length > 4000) {
+      throw ArgumentError(
+        'Service interval values exceed the supported limits.',
+      );
+    }
+  }
+
+  @override
+  Future<void> save(int ownerId, MaintenanceInterval interval) async {
+    await _validate(ownerId, interval);
     await store.put(
       ownerId,
       'interval',
@@ -248,6 +269,8 @@ class LocalMaintenanceRepository implements MaintenanceRepository {
     required int mileage,
     DateTime? at,
     String notes = '',
+    int? kmInterval,
+    int? daysInterval,
   }) async {
     final instant = at ?? DateTime.now();
     final saved = await list(ownerId, interval.vehicleId);
@@ -269,9 +292,12 @@ class LocalMaintenanceRepository implements MaintenanceRepository {
       );
     }
     final updated = current.copyWith(
+      kmInterval: kmInterval,
+      daysInterval: daysInterval,
       baselineMileage: mileage,
       baselineDate: instant,
     );
+    await _validate(ownerId, updated);
     final record = ServiceRecord(
       id: newRecordId(),
       vehicleId: current.vehicleId,
@@ -282,15 +308,68 @@ class LocalMaintenanceRepository implements MaintenanceRepository {
       notes: notes.trim(),
       remarks: current.remarks,
     );
-    await store.put(
-      ownerId,
-      'serviceRecord',
-      record.id,
-      record.toJson(),
-      vehicleId: current.vehicleId,
-    );
-    await save(ownerId, updated);
+    await applyRecordChanges(store, [
+      RecordChange.put(
+        ownerId,
+        'interval',
+        updated.id,
+        updated.toJson(),
+        vehicleId: current.vehicleId,
+      ),
+      RecordChange.put(
+        ownerId,
+        'serviceRecord',
+        record.id,
+        record.toJson(),
+        vehicleId: current.vehicleId,
+      ),
+    ]);
     return updated;
+  }
+
+  Future<void> recordDerivedService(
+    int ownerId,
+    ServiceRecord record, {
+    String? dtcCode,
+    DateTime? faultTimestamp,
+    bool ecuCleared = false,
+  }) async {
+    await _checkVehicle(ownerId, record.vehicleId);
+    final vehicle = (await LocalVehicleRepository(store).list(ownerId))
+        .firstWhere((v) => v.id == record.vehicleId);
+    if (record.mileage < 0 ||
+        record.mileage > vehicle.mileage ||
+        record.performedAt.isAfter(DateTime.now()) ||
+        record.name.trim().isEmpty ||
+        record.name.length > 160 ||
+        record.notes.length > 4000 ||
+        record.remarks.length > 4000) {
+      throw ArgumentError('Check the service mileage and date.');
+    }
+    if (dtcCode != null &&
+        (faultTimestamp == null ||
+            faultTimestamp.isAfter(record.performedAt) ||
+            !RegExp(r'^[PCBU][0-3][0-9A-F]{3}$').hasMatch(dtcCode))) {
+      throw ArgumentError('Select a valid recorded DTC.');
+    }
+    await applyRecordChanges(store, [
+      RecordChange.put(
+        ownerId,
+        'serviceRecord',
+        record.id,
+        record.toJson(),
+        vehicleId: record.vehicleId,
+      ),
+      if (dtcCode != null)
+        RecordChange.put(ownerId, 'dtcResolution', record.id, {
+          'id': record.id,
+          'vehicleId': record.vehicleId,
+          'code': dtcCode,
+          'timestamp': record.performedAt.toUtc().toIso8601String(),
+          'faultTimestamp': faultTimestamp!.toUtc().toIso8601String(),
+          'ecuCleared': ecuCleared,
+        }, vehicleId: record.vehicleId),
+    ]);
   }
 
   @override

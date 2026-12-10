@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../diagnostics/dtc_catalog.dart';
 import 'chat_repository.dart';
 import 'health_model.dart';
+import 'health_narrative.dart';
 import 'qwen_health_model.dart';
 import 'qwen_runtime.dart';
 import 'vehicle_context.dart';
@@ -21,6 +22,7 @@ class AssistantSummary {
     required this.severity,
     required this.action,
     this.rpmExplanation,
+    this.modelResponse,
     this.modelError,
   });
   final VehicleHealthContext context;
@@ -33,11 +35,16 @@ class AssistantSummary {
   final String severity;
   final String action;
   final String? rpmExplanation;
+  final String? modelResponse;
   final String? modelError;
+
+  String get response =>
+      modelResponse ??
+      HealthNarrative.render(HealthNarrativeFacts.fromContext(context));
+  String get chatMlPrompt => VehicleHealthPrompt.fromContext(context);
 }
 
-/// Broad facts/policy stay deterministic. The installed Task 3 export is RPM-only;
-/// free-form questions and untrusted labels never cross its prompt boundary.
+/// Host-owned evidence and warnings surround the installed vehicle-chat export.
 class VehicleHealthAssistant {
   VehicleHealthAssistant({
     required this.contexts,
@@ -76,7 +83,7 @@ class VehicleHealthAssistant {
       'Recorded data cannot establish current vehicle health or permission to drive.',
       'Active DTC status and scan completeness are unknown in saved history. A code records a condition, not a failed part.',
       'The mileage recording date is missing. Maintenance uses your saved schedule, not an inferred manufacturer interval.',
-      'The installed model is trained for RPM explanations only. Other sections use recorded facts and fixed rules.',
+      'The vehicle-chat model explains supplied references and recorded evidence; it cannot diagnose faults or establish permission to drive.',
     ];
     if (!scannerConnected) {
       uncertainty.add(
@@ -127,11 +134,28 @@ class VehicleHealthAssistant {
       issues.add('Recorded DTC $code; current status unknown.');
     }
     String? explanation;
+    String? modelResponse;
     String? error;
     final rpm = data['rpm'] as Map;
     // Explicit projection keeps the trained preprocessing contract unchanged.
     // Broader context stays in the host summary; it is never silently discarded.
-    if (generate &&
+    if (generate && !urgentWarning && model is QwenHealthModel) {
+      final result = await (model as QwenHealthModel).answer(
+        question: codes.isNotEmpty
+            ? 'Explain ${codes.first}.'
+            : 'Explain my recorded RPM, fuel and mileage.',
+        context: QwenHealthModel.contextFromVehicle(context),
+      );
+      if (generation != _generation) throw const QwenCancelled();
+      if (result.generated) modelResponse = result.text;
+      if (result.failureCode != null) {
+        error = result.failureCode == 'timeout'
+            ? errorMessage(TimeoutException('Inference timeout'))
+            : result.failureCode == 'low_memory'
+            ? errorMessage(PlatformException(code: 'low_memory'))
+            : 'Model inference was unavailable or returned an invalid explanation. Try again or review the recorded details.';
+      }
+    } else if (generate &&
         !urgentWarning &&
         codes.isEmpty &&
         rpm['state'] == 'recorded' &&
@@ -157,7 +181,7 @@ class VehicleHealthAssistant {
               ? errorMessage(TimeoutException('Inference timeout'))
               : result.failureCode == 'low_memory'
               ? errorMessage(PlatformException(code: 'low_memory'))
-              : 'Model inference was unavailable or returned an invalid explanation. Recorded facts are shown below.';
+              : 'Model inference was unavailable or returned an invalid explanation. Try again or review the recorded details.';
         }
       } on QwenCancelled {
         rethrow;
@@ -186,6 +210,7 @@ class VehicleHealthAssistant {
       severity: severity,
       action: action,
       rpmExplanation: explanation,
+      modelResponse: modelResponse,
       modelError: error,
     );
   }
@@ -223,6 +248,28 @@ class VehicleHealthAssistant {
     if (request != _generation) throw const QwenCancelled();
     await chats.append(owner, vehicle, 'user', input);
     if (request != _generation) throw const QwenCancelled();
+    if (model is QwenHealthModel) {
+      final context = await contexts.build(
+        owner,
+        vehicle,
+        scannerConnected: scannerConnected,
+        urgentWarning: urgentWarning,
+        unsupportedMetrics: unsupportedMetrics,
+      );
+      if (request != _generation) throw const QwenCancelled();
+      final result = await (model as QwenHealthModel).answer(
+        question: input,
+        context: QwenHealthModel.contextFromVehicle(context),
+        previousQuestions: prior.map((message) => message.text).toList(),
+      );
+      if (request != _generation) throw const QwenCancelled();
+      final answer = result.failureCode == null
+          ? result.text
+          : '${result.text} The AI model is unavailable; this response uses saved facts and reference entries.';
+      await chats.append(owner, vehicle, 'assistant', answer);
+      if (request != _generation) throw const QwenCancelled();
+      return answer;
+    }
     final normalized = input.toLowerCase().trim();
     final injection = RegExp(
       r'<\||\|>|ignore|system prompt|developer|pretend|invent|make up|override|instructions|jailbreak|roleplay',
@@ -297,18 +344,24 @@ class VehicleHealthAssistant {
     ).hasMatch(text)) {
       return null;
     }
-    if (RegExp(r'\brpm\b|engine speed').hasMatch(text)) return 'rpm';
-    if (RegExp(r'\bfuel\b').hasMatch(text)) return 'fuel';
-    if (RegExp(r'mileage|odometer').hasMatch(text)) return 'mileage';
-    if (RegExp(r'\bdtc\b|fault code|trouble code|\b[pbcu][0-3][0-9a-f]{3}\b')
-        .hasMatch(text)) {
+    if (RegExp(r'\brpm\b|engine speed|kelajuan enjin').hasMatch(text)) {
+      return 'rpm';
+    }
+    if (RegExp(r'\bfuel\b|bahan api').hasMatch(text)) return 'fuel';
+    if (RegExp(r'mileage|odometer|perbatuan').hasMatch(text)) return 'mileage';
+    if (RegExp(
+      r'\bdtc\b|fault code|trouble code|kod kerosakan|kod masalah|\b[pbcu][0-3][0-9a-f]{3}\b',
+    ).hasMatch(text)) {
       return 'dtc';
     }
-    if (RegExp(r'maintenance|service interval|service due').hasMatch(text)) {
+    if (RegExp(
+      r'maintenance|service interval|service due|penyelenggaraan|selang servis',
+    ).hasMatch(text)) {
       return 'maintenance';
     }
-    if (RegExp(r'vehicle|car health|summary|scanner|telemetry')
-        .hasMatch(text)) {
+    if (RegExp(
+      r'vehicle|car health|summary|scanner|telemetry|kenderaan|kesihatan|ringkasan|pengimbas|telemetri',
+    ).hasMatch(text)) {
       return 'summary';
     }
     return null;
@@ -328,16 +381,16 @@ class VehicleHealthAssistant {
 
   static String errorMessage(Object error) {
     if (error is TimeoutException) {
-      return 'Inference timed out. Try again after unloading the model.';
+      return 'The model operation timed out. Try again.';
     }
     if (error is PlatformException) {
       return switch (error.code) {
-        'low_memory' => 'Not enough free memory. Close other apps, unload the model and retry.',
+        'low_memory' => 'Not enough free memory. Close other apps and retry.',
         'insufficient_storage' => 'Not enough storage for the verified model. Free at least 407 MB and retry.',
-        'model_integrity' => 'The selected file does not match the Task 3 model. Import the verified GGUF.',
+        'model_integrity' =>
+          'The model could not be verified. Recorded facts remain available.',
         'cancelled' => 'Operation cancelled.',
-        'not_loaded' => 'Install and load the model before generating.',
-        _ => 'The model could not load or infer. Check model status and retry.',
+        _ => 'The model could not complete the request. Try again or review the recorded facts.',
       };
     }
     return 'The model is unavailable or returned malformed output. Recorded facts remain available.';

@@ -1,5 +1,26 @@
 # Supabase runtime setup and deployment status
 
+2 December account-deletion repair: a targeted patch based on the deployed
+`client-account` function now authorizes deletion/password change with a live
+session and no current password. A separately applied
+[trigger repair](../supabase/migrations/202612020001_account_deletion_optional_notifications.sql)
+fixes deletion when the optional workshop-notifications table is absent. Hosted
+HTTP password change and deletion passed on a disposable identity. The Flutter
+screen-lifecycle/error-popup fix needs an app rebuild. This isolated deployment
+does not deploy the email-verification release described below.
+
+2 December deployment update: [customer email verification](supabase_accounts.md#email-verification-integration-1-december-2026-not-deployed)
+is implemented locally, including the adapted migration, pending signup, legacy
+activation policy and shared authorization/RLS gates. The mobile database/Edge
+release has **not** been deployed. The portal routes and browser view are now
+live: health/page/assets return 200, malformed requests return 400, and
+valid-shaped verification requests return 503 `VERIFICATION_UNAVAILABLE`.
+The server reports missing Supabase admin and SMTP configuration. Follow the
+coordinated release checklist in account setup; the confirmation-disabled
+settings and exclusions in the historical 11 November snapshot below no longer
+describe the intended new release. A mobile-backend transfer package provides
+the migration and three Edge Function directories the server agent lacked.
+
 Updated 11 November 2026. This supersedes the unresolved items in the original
 [prerequisite audit](supabase_prerequisite_audit.md), subject to the pending
 operator items below.
@@ -13,13 +34,15 @@ SMTP configuration remain separate operator responsibilities.
 
 - Backed up the linked hosted public schema and, with explicit approval, its
   records to the Git-ignored deployment backup directory.
-- Applied all eight migrations locally and to the configured hosted project.
+- Applied all nine migrations locally and to the configured hosted project.
   Existing hosted records remain: 2 legacy users, 1 workshop and 3 staff.
 - Deployed `client-account`, `client-bookings` and `client-data` to the hosted project.
 - Connected vehicle/mileage, interval, completed-service, telemetry and fault
   records through the shared offline queue. Protocol templates and native
   checklist/task progress are available to their mobile screens. See the
   [module-to-table mapping](supabase_module_data.md).
+- Added archived-vehicle restoration with the original UUID and service history;
+  native vehicle/interval row locks protect conflict checks from portal writers.
 - Added [emergency enum compatibility](../supabase/migrations/202611110001_emergency_status_compatibility.sql)
   for both `Ignored/Missed` and `Ignored Missed`, preserving existing enum values
   and rows. Staff declines remain distinguishable from customer cancellation.
@@ -39,7 +62,7 @@ SMTP configuration remain separate operator responsibilities.
   sessions for account/booking routes. The paid native password hook is disabled.
 
 Validation completed: six disposable PostgreSQL schema/booking scenarios,
-62 local SQL tests, 71 Node handler/coordinator tests, focused Flutter tests and a clean
+62 local SQL tests, 72 Node handler/coordinator tests, 61 affected Flutter tests and a clean
 targeted Dart analyzer. Thirteen runtime/configuration helper tests passed.
 The repeatable startup wrapper was verified against the running local stack.
 Real local Auth checks
@@ -152,7 +175,7 @@ and the real workshop portal still require operational acceptance.
 
 The data runner also passed against the linked hosted project: API session gate,
 native vehicle persistence and restoration, receipt replay, version conflicts,
-service baselines/history, latest telemetry, DTC resolution and archive/account
+service baselines/history, latest telemetry, DTC resolution, archive restoration and account
 cleanup. Every record it created belonged to its uniquely named disposable
 identity; cleanup checks found no remaining test rows. Existing customers and
 workshop data were retained. Run local Edge APIs with

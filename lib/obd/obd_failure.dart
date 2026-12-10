@@ -23,6 +23,7 @@ enum ObdStage {
   capabilityDiscovery,
   liveData,
   dtcRead,
+  dtcClear,
   diagnostics,
   responseParsing,
 }
@@ -35,6 +36,7 @@ extension ObdStageLabel on ObdStage {
     ObdStage.capabilityDiscovery => 'Capability discovery',
     ObdStage.liveData => 'Live data',
     ObdStage.dtcRead => 'DTC read',
+    ObdStage.dtcClear => 'DTC clear',
     ObdStage.diagnostics => 'ECU diagnostics',
     ObdStage.responseParsing => 'Response parsing',
   };

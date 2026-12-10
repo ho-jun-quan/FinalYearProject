@@ -1,0 +1,3 @@
+"NSLocationWhenInUseUsageDescription" = "Gunakan lokasi anda untuk memaparkan bengkel berdekatan dan, dengan persetujuan anda, berkongsi lokasi bagi bantuan kecemasan.";
+"NSLocationAlwaysAndWhenInUseUsageDescription" = "Maklumkan lokasi terkini anda kepada bengkel yang ditetapkan sepanjang permintaan kecemasan ketika CarCare diminimumkan atau peranti dikunci.";
+"NSBluetoothAlwaysUsageDescription" = "Sambungkan pengimbas Bluetooth kenderaan anda untuk membaca maklumat diagnostik.";

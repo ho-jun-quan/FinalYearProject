@@ -4,11 +4,23 @@ import '../../models/obd_vehicle_profile.dart';
 import '../../obd/obd_failure.dart';
 import '../../obd/obd_parser.dart';
 import '../../obd/obd_session.dart';
+import '../../obd/dtc_scan.dart';
 import 'ems700_protocol.dart';
 
 /// EMS700 manufacturer definitions over the existing ELM327 K-line transport.
 /// No standard Mode 01 discovery, fuel PID or Mode 03 fallback is used.
 class ProtonEms700Session extends ObdSession {
+  @override
+  Future<DtcScan> retrieveDtcScan() async => DtcScan(
+    statuses: {
+      for (final code in await retrieveDtcs()) code: {DtcStatus.unknown},
+    },
+    successfulScopes: {DtcStatus.unknown},
+    limitations: [
+      'EMS700 Mode 18 status bytes have no verified confirmation mapping. '
+          'Faults are shown with unknown status and cannot sound a confirmed-DTC alarm.',
+    ],
+  );
   ProtonEms700Session(
     super.channel, {
     this.keepAliveInterval = const Duration(milliseconds: 2500),
@@ -386,6 +398,35 @@ class ProtonEms700Session extends ObdSession {
         }),
       );
     });
+  }
+
+  @override
+  bool get canClearDtcs =>
+      dtcAvailable && channel.allowedCommands.contains('14FF00');
+
+  @override
+  Future<void> clearDtcs() async {
+    final generation = _generation;
+    if (!_connected || _initializing || _disposed || !canClearDtcs) {
+      throw StateError('Connect the EMS700 ECU before clearing DTCs.');
+    }
+    // Group clearing candidate recovered from CarScanner's KWP command list.
+    // Do not guess additional commands or retry a destructive request on timeout.
+    await _serialize(
+      () => _exchange<void>('14FF00', ObdStage.dtcClear, (reply) {
+        final payload = Ems700Protocol.payload(reply, command: '14FF00');
+        if (payload.isNotEmpty &&
+            !(payload.length == 2 &&
+                payload[0] == 0xff &&
+                payload[1] == 0x00)) {
+          throw const ObdFailure(
+            'Unexpected KWP DTC-clear acknowledgement.',
+            reason: ObdFailureReason.malformedResponse,
+            command: '14FF00',
+          );
+        }
+      }, generation),
+    );
   }
 
   void _fail(Object failure) {

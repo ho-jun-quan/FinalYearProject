@@ -1,4 +1,5 @@
 import 'elm_channel.dart';
+import 'dtc_scan.dart';
 import 'obd_failure.dart';
 import 'obd_parser.dart';
 
@@ -23,7 +24,8 @@ class ObdReading {
   final bool supportUnknown;
 }
 
-/// Generic read-only OBD. A selected KWP trial still requires a valid standard
+/// Generic OBD with explicit, confirmed DTC clearing. A selected KWP trial
+/// still requires a valid standard
 /// 41 00 reply; it does not pretend to implement an undocumented Proton mode.
 class ObdSession {
   ObdSession(this.channel);
@@ -50,6 +52,45 @@ class ObdSession {
   bool _dtcAvailable = false;
   bool get dtcAvailable => _dtcAvailable;
   String? dtcLimitation;
+
+  Future<DtcScan> retrieveDtcScan() async {
+    final confirmed = await retrieveDtcs();
+    final statuses = <String, Set<DtcStatus>>{
+      for (final code in confirmed) code: {DtcStatus.confirmed},
+    };
+    final scopes = <DtcStatus>{DtcStatus.confirmed};
+    final limitations = <String>[];
+    for (final entry in {
+      '07': DtcStatus.pending,
+      '0A': DtcStatus.permanent,
+    }.entries) {
+      if (!channel.valid || !channel.allowedCommands.contains(entry.key)) {
+        limitations.add(
+          '${entry.value.name} status unavailable for this scanner/profile.',
+        );
+        continue;
+      }
+      try {
+        final codes = await _parseCommand(
+          entry.key,
+          ObdStage.dtcRead,
+          (reply) => ObdParser.dtcs(reply, can: can, mode: entry.key),
+        );
+        scopes.add(entry.value);
+        for (final code in codes) {
+          statuses.putIfAbsent(code, () => <DtcStatus>{}).add(entry.value);
+        }
+      } catch (error) {
+        limitations.add('${entry.value.name} status unavailable: $error');
+      }
+    }
+    return DtcScan(
+      statuses: statuses,
+      successfulScopes: scopes,
+      limitations: limitations,
+    );
+  }
+
   ObdFailure? _cafFailure;
   ObdFailure? _longFailure;
 
@@ -388,5 +429,23 @@ class ObdSession {
       ecuVerified = false;
       rethrow;
     }
+  }
+
+  bool get canClearDtcs =>
+      dtcAvailable && channel.allowedCommands.contains('04');
+
+  /// Mode 04 clears all emission-related codes in responding ECUs, not one code.
+  /// A positive reply is not proof of repair; the caller must scan again.
+  Future<void> clearDtcs() async {
+    if (!canClearDtcs) {
+      throw UnsupportedError(
+        'DTC clearing is unavailable for this ECU profile.',
+      );
+    }
+    await _parseCommand(
+      '04',
+      ObdStage.dtcClear,
+      ObdParser.dtcClearAcknowledgement,
+    );
   }
 }

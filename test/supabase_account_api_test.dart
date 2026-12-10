@@ -161,6 +161,196 @@ void main() {
     );
   }
 
+  test(
+    'resend uses only the existing account Edge endpoint and public headers',
+    () async {
+      final api = gateway((request) async {
+        expect(
+          request.url.toString(),
+          'https://project.supabase.co/functions/v1/client-account',
+        );
+        expect(request.method, 'POST');
+        expect(request.headers['apikey'], 'sb_publishable_test_client_key');
+        expect(request.headers.containsKey('Authorization'), isFalse);
+        expect(jsonDecode(request.body), {
+          'action': 'resend_verification',
+          'email': 'owner@example.com',
+        });
+        return http.Response(
+          jsonEncode({'ok': true, 'message': 'generic acceptance'}),
+          202,
+        );
+      });
+      expect(
+        await api.call('resend_verification', {'email': 'owner@example.com'}),
+        {'ok': true, 'message': 'generic acceptance'},
+      );
+    },
+  );
+
+  for (final function in ['client-bookings', 'client-data']) {
+    test(
+      '$function uses the same-project server-approved bearer path',
+      () async {
+        final action = function == 'client-data' ? 'read' : 'list';
+        final api = gateway((request) async {
+          expect(
+            request.url.toString(),
+            'https://project.supabase.co/functions/v1/$function',
+          );
+          expect(request.headers['Authorization'], 'Bearer approved-access');
+          expect(jsonDecode(request.body), {'action': action});
+          return http.Response('{"ok":true}', 200);
+        });
+        expect(
+          await api.callFunction(
+            function,
+            action,
+            {},
+            accessToken: 'approved-access',
+          ),
+          {'ok': true},
+        );
+      },
+    );
+  }
+
+  test(
+    'password lockout preserves its server deadline and 15-minute guidance',
+    () async {
+      final deadline = DateTime.utc(2026, 12, 2, 10, 15);
+      final api = gateway(
+        (_) async => http.Response(
+          jsonEncode({
+            'error': {
+              'code': 'account_locked',
+              'locked_until': deadline.toIso8601String(),
+            },
+          }),
+          429,
+        ),
+      );
+      await expectLater(
+        api.call('login', {
+          'email': 'owner@example.com',
+          'password': 'fixture',
+        }),
+        throwsA(
+          isA<SupabaseAccountApiException>()
+              .having((error) => error.lockedUntil, 'server deadline', deadline)
+              .having(
+                (error) => error.message,
+                'lockout guidance',
+                contains('15 minutes'),
+              )
+              .having(
+                (error) => error.requiresEmailVerification,
+                'not a verification failure',
+                isFalse,
+              ),
+        ),
+      );
+    },
+  );
+
+  test(
+    'protected gateway rejects arbitrary native or portal endpoint names',
+    () async {
+      final api = gateway(
+        (request) async =>
+            fail('Unsupported endpoints must never receive credentials.'),
+      );
+      for (final name in [
+        'auth/v1/token',
+        '../client-account',
+        'https://portal.example.com/api',
+      ]) {
+        expect(
+          () => api.callFunction(
+            name,
+            'login',
+            {},
+            accessToken: 'private-fixture-access',
+          ),
+          throwsArgumentError,
+        );
+      }
+    },
+  );
+
+  test(
+    'unverified account rejection is actionable and invalidates a session',
+    () async {
+      final api = gateway(
+        (_) async => http.Response(
+          jsonEncode({
+            'error': {
+              'code': 'EMAIL_NOT_VERIFIED',
+              'message': 'private provider details',
+            },
+          }),
+          403,
+        ),
+      );
+      await expectLater(
+        api.call('login', {'email': 'owner@example.com', 'password': 'secret'}),
+        throwsA(
+          isA<SupabaseAccountApiException>()
+              .having(
+                (error) => error.requiresEmailVerification,
+                'verification required',
+                isTrue,
+              )
+              .having(
+                (error) => error.invalidSession,
+                'invalid session',
+                isTrue,
+              )
+              .having(
+                (error) => error.message,
+                'safe message',
+                contains('link in your email'),
+              )
+              .having(
+                (error) => error.message,
+                'provider details redacted',
+                isNot(contains('private')),
+              ),
+        ),
+      );
+    },
+  );
+
+  test(
+    'resend throttling preserves its code and shows the minimum cooldown',
+    () async {
+      final api = gateway(
+        (_) async => http.Response(
+          jsonEncode({
+            'error': {'code': 'RESEND_RATE_LIMITED'},
+          }),
+          429,
+        ),
+      );
+      await expectLater(
+        api.call('resend_verification', {'email': 'owner@example.com'}),
+        throwsA(
+          isA<SupabaseAccountApiException>()
+              .having(
+                (error) => error.code,
+                'rate limit code',
+                'RESEND_RATE_LIMITED',
+              )
+              .having(
+                (error) => error.message,
+                'cooldown',
+                contains('60 seconds'),
+              ),
+        ),
+      );
+    },
+  );
+
   test('structured server failure is service unavailability', () async {
     final api = gateway(
       (_) async => http.Response(
@@ -211,6 +401,10 @@ void main() {
     (status: 401, code: 'invalid_session'),
     (status: 401, code: 'refresh_token_not_found'),
     (status: 403, code: 'account_inactive'),
+    (status: 403, code: 'email_not_confirmed'),
+    (status: 403, code: 'email_not_verified'),
+    (status: 401, code: 'session_expired'),
+    (status: 401, code: 'refresh_token_already_used'),
   ]) {
     test('${rejection.code} remains a definite identity rejection', () async {
       final api = gateway(

@@ -1,6 +1,6 @@
 // Run with PGLITE_MODULE pointing to an installed @electric-sql/pglite module.
 // All SQL is executed in disposable in-memory WASM databases, never remotely.
-const fs=require('node:fs');const path=require('node:path');const assert=require('node:assert/strict');
+const fs=require('node:fs');const path=require('node:path');const assert=require('node:assert/strict');const crypto=require('node:crypto');
 const {PGlite}=require(process.env.PGLITE_MODULE||'@electric-sql/pglite');
 const root=path.resolve(__dirname,'..');const sql=(p)=>fs.readFileSync(path.join(root,p),'utf8');
 const actor='00000000-0000-4000-8000-000000000001',other='00000000-0000-4000-8000-000000000002',staff='00000000-0000-4000-8000-000000000003';
@@ -75,6 +75,12 @@ async function verifyCatalog(db,newTables){
  }else if(scenario==='partial-folded-parents')await db.exec(sql('tool/fixtures/partial_folded_portal_schema.sql'));
  const query=(s,args=[])=>db.query(s,args);
  const scalar=async(s,args=[])=>(await query(s,args)).rows[0].value;
+ const activateFixture=async(authId)=>{
+  const email=(await scalar('select email as value from auth.users where id=$1',[authId])).trim().toLowerCase();
+  const digest=value=>crypto.createHash('sha256').update(value).digest('hex');
+  assert.equal(await scalar('select result as value from public.mobile_customer_issue_verification($1,$2,$3,now()+interval \'24 hours\')',[email,digest(email),digest(authId)]),'issued');
+  assert.equal(await scalar('select result as value from public.mobile_customer_consume_verification($1)',[digest(authId)]),'success');
+ };
  const column=async(table,logical)=>{const candidates=(await query('select attname from pg_attribute where attrelid=to_regclass($1) and attnum>0 and not attisdropped and attname::text in ($2::text,lower($2::text)) order by (attname::text=$2::text) desc',['public.'+table,logical])).rows;assert.ok(candidates.length,`${table}.${logical} missing`);return candidates[0].attname;};
  const insertNative=async(table,values)=>{const keys=Object.keys(values),actual=await Promise.all(keys.map(key=>column(table,key)));return query(`insert into public.${quote(table)}(${actual.map(quote).join(',')}) values(${keys.map((_,i)=>'$'+(i+1)).join(',')})`,Object.values(values));};
  const cancelledLabel=scenario.endsWith('-slash')?'Ignored/Missed':'Ignored Missed';
@@ -116,9 +122,10 @@ async function verifyCatalog(db,newTables){
  assert.equal(await scalar("select has_function_privilege('anon','carcare_private.emergency_cancelled_status()','execute') as value"),false);
  assert.equal(await scalar("select has_function_privilege('authenticated','carcare_private.emergency_cancelled_status()','execute') as value"),false);
  for(const [id,name] of [[actor,'Driver'],[other,'Other Driver'],[staff,'Staff']])await query('insert into auth.users(id,email,raw_user_meta_data) values($1,$2,$3)',[id,`${name.replaceAll(' ','')}@example.invalid`,JSON.stringify({name})]);
+ for(const identity of [actor,other,staff])await activateFixture(identity);
  const me=await scalar('select public.carcare_domain_user($1) as value',[actor]);assert.equal(me.userID,actor);assert.equal(me.status,1);
  assert.equal(await scalar('select password as value from carcare_private.portal_users where "userID"=$1',[actor]),null);
- for(const [w,name] of [[workshop,'Garage A'],[workshop2,'Garage B']]){await insertNative('workshop_profiles',{workshopID:w,businessName:name,regNumber:'REG-'+w,email:w+'@garage.example.invalid',address:'Town',accountStatus:'Active'});await query('insert into public.carcare_workshop_settings values($1,true,3.0,101.0)',[w]);}
+ for(const [w,name] of [[workshop,'Garage A'],[workshop2,'Garage B']]){await insertNative('workshop_profiles',{workshopID:w,businessName:name,regNumber:'REG-'+w,email:w+'@garage.example.invalid',address:'Town',accountStatus:'Active',booking_enabled:true,latitude:3.0,longitude:101.0});await query('insert into public.carcare_workshop_settings values($1,true,3.0,101.0)',[w]);}
  await query('insert into public.carcare_workshop_slots(id,workshop_id,starts_at,ends_at,capacity) values($1,$2,now()+interval \'1 day\',now()+interval \'25 hours\',1)',[slot,workshop]);
  assert.equal((await read(actor,'workshops')).workshops.length,2);assert.equal((await read(actor,'slots',{workshopId:workshop})).slots[0].available,1);
  const make=(id='one',plate='AAA1')=>({id,vehicleId:'local-'+plate,emergency:false,workshopMode:'selected',workshopId:workshop,slotId:slot,serviceType:'Oil',notes:'',vehicleSnapshot:{plate,make:'Proton',model:'Saga',year:2020,mileage:1000},customerSnapshot:{name:'forged'},dtcCodes:[],telemetrySnapshot:{capturedAt:new Date().toISOString(),samples:[]},locationConsent:false,transport:'flatbed'});
@@ -141,11 +148,19 @@ async function verifyCatalog(db,newTables){
  await query('update carcare_private.portal_service_appointments set "statusText"=\'Service Completed\' where "appointmentID"=(select appointment_id from carcare_private.booking_requests where id=$1)',[transferred.booking.remoteId]);
  assert.equal((await read(actor,'list')).bookings.find(x=>x.remoteId===transferred.booking.remoteId).status,'completed');
  await assert.rejects(command(other,'submit',uid(12),{booking:make('stolen')}),/vehicle_ownership_conflict/);
- const emergency={...make('emergency'),emergency:true,workshopMode:'nearby',eta:new Date(Date.now()+3600000).toISOString(),locationConsent:true,latitude:3,longitude:101,locationRecordedAt:new Date().toISOString()};
+ const emergency={...make('emergency'),emergency:true,workshopMode:'nearby',eta:null,locationConsent:true,latitude:3,longitude:101,locationRecordedAt:new Date().toISOString()};
  const broadcast=await command(actor,'submit',uid(5),{booking:emergency});assert.equal(broadcast.booking.dispatchRecipientCount,2);assert.equal(broadcast.booking.workshopId,null);
- assert.equal(await scalar('select count(*)::integer as value from carcare_private.portal_emergency_appointments'),existing.includes('emergency_appointments')?2:1);
+ assert.equal(broadcast.booking.emergencyStatus,'Pending Acceptance');
+ assert.equal(broadcast.booking.eta,null);
+ assert.equal(broadcast.booking.appointmentId,broadcast.booking.remoteId);
+ assert.equal(await scalar('select "workshopID" as value from carcare_private.portal_service_appointments where "appointmentID"=$1',[broadcast.booking.appointmentId]),null);
+ assert.equal(await scalar('select count(*)::integer as value from carcare_private.portal_emergency_appointments'),existing.includes('emergency_appointments')?3:2);
+ assert.deepEqual(await command(actor,'submit',uid(5),{booking:emergency}),broadcast);
+ await assert.rejects(query('update carcare_private.portal_service_appointments set "workshopID"=$1 where "appointmentID"=$2',[workshop,broadcast.booking.appointmentId]),/booking_conflict/);
  await insertNative('staff_accounts',{staffID:staff,workshopID:workshop,name:'Workshop Staff',email:'staff@garage.example.invalid',password:'fixture-legacy-password-not-used-by-auth'});await query('insert into carcare_private.staff_links values($1,$1,$2,true)',[staff,workshop]);
  const claimed=await command(staff,'claim',uid(6),{remoteId:broadcast.booking.remoteId,expectedRevision:broadcast.booking.revision});assert.equal(claimed.booking.workshopId,workshop);assert.equal(claimed.booking.status,'approved');
+ assert.equal(claimed.booking.appointmentId,broadcast.booking.appointmentId);
+ assert.equal(claimed.booking.emergencyStatus,'Waiting for Arrival');
  await assert.rejects(command(staff,'claim',uid(7),{remoteId:broadcast.booking.remoteId,expectedRevision:claimed.booking.revision}),/booking_conflict/);
  const completed=await command(staff,'status',uid(8),{remoteId:claimed.booking.remoteId,expectedRevision:claimed.booking.revision,status:'completed'});assert.equal(completed.booking.status,'completed');
  assert.ok((await read(staff,'notifications')).notifications.length>=3);
@@ -159,6 +174,11 @@ async function verifyCatalog(db,newTables){
  const customerCancelled=await command(actor,'cancel',uid(101),{remoteId:customerEmergency.booking.remoteId,expectedRevision:customerEmergency.booking.revision});
  assert.equal(customerCancelled.booking.status,'cancelled');
  assert.equal(await nativeEmergencyLabel(customerEmergency.booking.remoteId),cancelledLabel);
+ const unclaimed=await command(actor,'submit',uid(108),{booking:{...emergency,id:'cancel-unclaimed'}});
+ const cancelledUnclaimed=await command(actor,'cancel',uid(109),{remoteId:unclaimed.booking.remoteId,expectedRevision:unclaimed.booking.revision});
+ assert.equal(cancelledUnclaimed.booking.status,'cancelled');
+ assert.equal(cancelledUnclaimed.booking.emergencyStatus,cancelledLabel);
+ assert.equal(cancelledUnclaimed.booking.appointmentId,unclaimed.booking.appointmentId);
  const staffEmergency=await command(actor,'submit',uid(102),{booking:directEmergency('enum-staff-decline')});
  const staffDeniedArgs={remoteId:staffEmergency.booking.remoteId,expectedRevision:staffEmergency.booking.revision,status:'denied'};
  const staffDenied=await command(staff,'status',uid(103),staffDeniedArgs);
@@ -176,6 +196,7 @@ async function verifyCatalog(db,newTables){
  assert.equal(nativeCancelled.remoteStatusText,'Pending Approval','native emergency state independently determines cancellation');
  assert.equal(nativeCancelled.status,'cancelled');
  assert.ok(nativeCancelled.revision>portalEmergency.booking.revision,'native portal update still advances revisions');
+ await require('./test_service_appointment_cases.cjs')({scalar,query,actor,other,workshop,workshop2,staff,uid,command});
  await require('./test_client_data_cases.cjs')({scalar,query,insertNative,actor,other,workshop,staff,uid,read,command});
  await query('update auth.users set raw_user_meta_data=$2 where id=$1',[actor,JSON.stringify({name:'Driver',phone:'+60123456789'})]);
  assert.equal((await scalar('select public.carcare_domain_user($1) as value',[actor])).phone,'+60123456789');
@@ -188,6 +209,7 @@ async function verifyCatalog(db,newTables){
  assert.equal(await scalar('select password as value from carcare_private.portal_users where "userID"=$1',[uid(50)]),'preserved-legacy-hash');
  await query('insert into carcare_private.user_link_intents values($1,$2)',[uid(52),uid(50)]);
  await query('insert into auth.users(id,email,raw_user_meta_data) values($1,\'legacy@example.invalid\',\'{"name":"Verified Legacy Owner"}\')',[uid(52)]);
+ await activateFixture(uid(52));
  assert.equal((await scalar('select public.carcare_domain_user($1) as value',[uid(52)])).userID,uid(50));
  assert.equal(await scalar('select password as value from carcare_private.portal_users where "userID"=$1',[uid(50)]),'preserved-legacy-hash');
  await query('update carcare_private.portal_users set status=0 where "userID"=$1',[actor]);await assert.rejects(read(actor,'list'),/account_inactive/);await query('update carcare_private.portal_users set status=1 where "userID"=$1',[actor]);

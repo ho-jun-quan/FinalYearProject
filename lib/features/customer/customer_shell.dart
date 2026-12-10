@@ -1,15 +1,20 @@
+import 'package:carcare_mobileapp/l10n/locale_controller.dart';
 import 'package:flutter/material.dart';
+
+import '../../l10n/diagnostic_localization.dart';
 
 import '../../app/app_controller.dart';
 import '../../core/widgets/common.dart';
 import '../auth/profile_screen.dart';
 import '../bookings/booking_screens.dart';
-import '../bookings/bookings.dart';
 import '../diagnostics/diagnostic_screens.dart';
+import '../diagnostics/dtc_widgets.dart';
+import '../diagnostics/dtc_presentation.dart';
 import '../health/health_screen.dart';
 import '../maintenance/maintenance_screens.dart';
 import '../settings/settings_screen.dart';
 import '../vehicles/vehicle_screens.dart';
+import 'connection_status_banner.dart';
 
 class CustomerShell extends StatefulWidget {
   const CustomerShell({super.key, required this.app});
@@ -22,8 +27,10 @@ class _CustomerShellState extends State<CustomerShell> {
   int tab = 0;
   @override
   Widget build(BuildContext context) {
+    Localizations.localeOf(context);
     final app = widget.app;
-    final malay = app.prefs.language == 'ms';
+    Localizations.localeOf(context);
+    final faultVehicle = app.diagnostics.boundVehicleId;
     return Scaffold(
       appBar: AppBar(
         title: app.vehicleList.isEmpty
@@ -55,7 +62,7 @@ class _CustomerShellState extends State<CustomerShell> {
               ),
         actions: [
           IconButton(
-            tooltip: 'Account profile',
+            tooltip: CarCareLocale.text('Account profile'),
             onPressed: () => Navigator.push(
               context,
               MaterialPageRoute<void>(builder: (_) => ProfileScreen(app: app)),
@@ -68,70 +75,64 @@ class _CustomerShellState extends State<CustomerShell> {
         top: false,
         child: Column(
           children: [
-            Semantics(
-              liveRegion: true,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 8,
-                ),
-                color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                child: Row(
-                  children: [
-                    Icon(
-                      !app.offlineMode && app.internet.online == true
-                          ? Icons.cloud_done_outlined
-                          : Icons.cloud_off_outlined,
-                      size: 18,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        app.offlineMode && app.internet.online != false
-                            ? 'Offline · account service unavailable; local features available'
-                            : app.internet.online == null
-                            ? 'Checking internet · local features ready'
-                            : app.internet.online!
-                            ? 'Online · local data remains on this device'
-                            : 'Offline · all local features available',
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ),
-                  ],
-                ),
+            if (app.user != null)
+              ConnectionStatusBanner(
+                online: app.internet.online,
+                message: app.internet.online == null
+                    ? 'Checking internet · local features ready'
+                    : app.internet.online == false
+                    ? 'Offline · all local features available'
+                    : app.offlineMode
+                    ? 'Online · account service unavailable; local features available'
+                    : 'Online · local data remains on this device',
               ),
-            ),
             if (app.diagnostics.severeFault)
               MaterialBanner(
                 leading: const Icon(
                   Icons.warning_amber_rounded,
                   color: Colors.red,
                 ),
-                content: Text(
-                  app.bookings is PortalBookingRepository
-                      ? 'Severe ECU fault reported. Stop safely. You can review and send an emergency workshop request.'
-                      : 'Severe ECU fault reported. Stop the vehicle when safe. Emergency dispatch is not connected.',
-                ),
+                content: DiagnosticText(app.diagnostics.criticalAlertText),
                 actions: [
                   TextButton(
                     onPressed: () => Navigator.push(
                       context,
                       MaterialPageRoute<void>(
-                        builder: (_) => BookingFormScreen(
-                          app: app,
-                          emergency: true,
-                          triggeredByFault: true,
-                        ),
+                        builder: (_) => DiagnosticScreen(app: app),
                       ),
                     ),
-                    child: const Text('Emergency draft'),
+                    child: const LocalizedText('Diagnostic details'),
                   ),
                   TextButton(
                     onPressed: () async {
                       await app.diagnostics.acknowledgeFault();
                     },
-                    child: const Text('Acknowledge'),
+                    child: const LocalizedText('Acknowledge'),
+                  ),
+                  if (faultVehicle != null &&
+                      app.diagnostics.boundOwnerId == app.ownerId &&
+                      app.selectedVehicle?.id == faultVehicle)
+                    FaultEmergencyAction(
+                      app: app,
+                      ownerId: app.ownerId,
+                      vehicleId: faultVehicle,
+                      presented: app.diagnostics.presentedCriticalFaults,
+                    ),
+                ],
+              ),
+            if (app.diagnostics.pendingCritical)
+              MaterialBanner(
+                leading: const Icon(Icons.warning_amber, color: Colors.red),
+                content: Text(app.diagnostics.pendingCriticalText),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.push(
+                      context,
+                      MaterialPageRoute<void>(
+                        builder: (_) => DiagnosticScreen(app: app),
+                      ),
+                    ),
+                    child: const LocalizedText('Diagnostic details'),
                   ),
                 ],
               ),
@@ -148,7 +149,7 @@ class _CustomerShellState extends State<CustomerShell> {
       ),
       floatingActionButton: tab == 1 && app.selectedVehicle != null
           ? FloatingActionButton(
-              tooltip: 'Create service appointment',
+              tooltip: CarCareLocale.text('Create service appointment'),
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute<void>(
@@ -173,22 +174,22 @@ class _CustomerShellState extends State<CustomerShell> {
           NavigationDestination(
             icon: const Icon(Icons.home_outlined),
             selectedIcon: const Icon(Icons.home),
-            label: malay ? 'Utama' : 'Home',
+            label: CarCareLocale.text('Home'),
           ),
           NavigationDestination(
             icon: const Icon(Icons.car_repair_outlined),
-            label: malay ? 'Selang Servis' : 'Service Intervals',
+            label: CarCareLocale.text('Service Intervals'),
           ),
           NavigationDestination(
             icon: Badge(
               isLabelVisible: app.notifications.any((n) => !n.read),
               child: const Icon(Icons.notifications_none),
             ),
-            label: malay ? 'Notifikasi' : 'Notifications',
+            label: CarCareLocale.text('Notifications'),
           ),
           NavigationDestination(
             icon: const Icon(Icons.settings_outlined),
-            label: malay ? 'Tetapan' : 'Settings',
+            label: CarCareLocale.text('Settings'),
           ),
         ],
       ),
@@ -203,7 +204,9 @@ class _Home extends StatelessWidget {
   Widget build(BuildContext context) => ContentList(
     children: [
       Text(
-        'Hello, ${app.user!.name}',
+        app.user == null
+            ? 'Welcome to CarCare'
+            : CarCareLocale.messages.helloUser(app.user!.name),
         style: Theme.of(context).textTheme.headlineSmall,
       ),
       const SizedBox(height: 8),
@@ -218,7 +221,7 @@ class _Home extends StatelessWidget {
                 builder: (_) => VehicleFormScreen(app: app),
               ),
             ),
-            child: const Text('Add vehicle'),
+            child: const LocalizedText('Add vehicle'),
           ),
         )
       else ...[
@@ -230,7 +233,7 @@ class _Home extends StatelessWidget {
               '${app.selectedVehicle!.year} · ${app.selectedVehicle!.estimatedOdometerKm.toStringAsFixed(1)} km (${app.selectedVehicle!.mileageEstimated ? 'estimated' : 'manual'})',
             ),
             trailing: IconButton(
-              tooltip: 'Update vehicle mileage',
+              tooltip: CarCareLocale.text('Update vehicle mileage'),
               icon: const Icon(Icons.edit_outlined),
               onPressed: () => Navigator.push(
                 context,
@@ -271,13 +274,7 @@ class _Home extends StatelessWidget {
             ),
           ),
           icon: const Icon(Icons.emergency_outlined),
-          label: const Text('Emergency service request'),
-        ),
-        Text(
-          app.bookings is PortalBookingRepository
-              ? 'Submitted requests await workshop acceptance. Assistance is not confirmed until a workshop responds.'
-              : 'Emergency requests are local drafts until a dispatch backend is connected.',
-          textAlign: TextAlign.center,
+          label: const LocalizedText('Emergency service request'),
         ),
       ],
     ],
@@ -311,7 +308,7 @@ class _ModuleCard extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
-            Text(description, textAlign: TextAlign.center),
+            LocalizedText(description, textAlign: TextAlign.center),
           ],
         ),
       ),
@@ -326,6 +323,7 @@ class _Notifications extends StatelessWidget {
   Widget build(BuildContext context) => ContentList(
     children: [
       const SectionTitle('Notifications'),
+      RecordedDtcList(app: app),
       AsyncAction(
         label: 'Refresh alerts',
         icon: Icons.refresh,
@@ -337,7 +335,7 @@ class _Notifications extends StatelessWidget {
           MaterialPageRoute<void>(builder: (_) => BookingListScreen(app: app)),
         ),
         icon: const Icon(Icons.event_note),
-        label: const Text('Service appointments & history'),
+        label: const LocalizedText('Service appointments & history'),
       ),
       if (app.notifications.isEmpty)
         const MessageCard(
@@ -350,10 +348,13 @@ class _Notifications extends StatelessWidget {
               item.read
                   ? Icons.notifications_none
                   : Icons.notifications_active_outlined,
+              color: item.isFault
+                  ? dtcSeverityColor(item.body, critical: item.severe)
+                  : null,
             ),
-            title: Text(item.title),
+            title: Text(item.displayTitle),
             subtitle: Text(
-              '${item.body}\n${dateText(item.createdAt.toLocal())}',
+              '${item.displayBody}\n${dateText(item.createdAt.toLocal())}',
             ),
             isThreeLine: true,
             onTap: () async {
